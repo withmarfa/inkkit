@@ -2,14 +2,14 @@ import { defineConfig, defineDocs } from 'fumadocs-mdx/config'
 import { pageSchema } from 'fumadocs-core/source/schema'
 import {
   codeOptions,
-  llmsOptions,
+  llmsCopy,
   rehypeTableLabels,
 } from '@withmarfa/docs-kit/config'
 import { z } from 'zod'
 import { codeThemes } from './src/lib/code-themes'
 
 // `Reasons` only arranges its list, so the Markdown copy keeps the list; other visuals are left out.
-const llms = llmsOptions({ wrappers: ['Reasons'] })
+const llms = llmsCopy({ wrappers: ['Reasons'] })
 
 export const docs = defineDocs({
   dir: 'content/docs',
@@ -19,12 +19,13 @@ export const docs = defineDocs({
       kind: z.enum(['concept', 'how-to', 'tutorial', 'reference']),
       sidebar_label: z.string().min(1).optional(),
     }),
-    postprocess: { includeProcessedMarkdown: llms },
+    postprocess: { includeProcessedMarkdown: llms.options },
   },
 })
 
 export default defineConfig({
   mdxOptions: {
+    remarkPlugins: (plugins) => [...plugins, llms.plugin],
     rehypePlugins: (plugins) => [...plugins, rehypeTableLabels],
     rehypeCodeOptions: { ...codeOptions(), themes: codeThemes },
   },
