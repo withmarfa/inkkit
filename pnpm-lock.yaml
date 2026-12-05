@@ -136,8 +136,8 @@ importers:
         specifier: 1.169.4
         version: 1.169.4(@types/react@19.3.3)(esbuild@0.28.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(rolldown@1.2.12)(vite@8.3.3(@types/node@26.6.4)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
       '@withmarfa/docs-kit':
-        specifier: 0.0.2-alpha.0
-        version: 0.0.2-alpha.0(6a962dfeddc928162fbad93f9eac3cde)
+        specifier: 0.0.2-alpha.1
+        version: 0.0.2-alpha.1(6a962dfeddc928162fbad93f9eac3cde)
       '@withmarfa/inkkit':
         specifier: link:..
         version: link:..
@@ -1933,8 +1933,8 @@ packages:
   '@vue/shared@3.5.43':
     resolution: {integrity: sha512-uksS7YGMR5NZyr4JNq0Rp+QyLns0ueaz20KwzIPW9R0LH1Vnt4E+XUM29PNseEbf1www2gOuhuDi5AKOIXag9Q==}
 
-  '@withmarfa/docs-kit@0.0.2-alpha.0':
-    resolution: {integrity: sha512-5+hdAZN1Gk8MSwhVvA8qqKCW2wpXoMabhMmXdcs9rjJLMeMFPoQtg3PXrFe/EtfQTTKzJSsIms34I/x+8uJuSA==}
+  '@withmarfa/docs-kit@0.0.2-alpha.1':
+    resolution: {integrity: sha512-SNCt/CbyCT2y8FgU4XoOtVGtDeQFsrdFuX5xRxrYttCuGyztpTr/5Ykw4yks4XaRoroL8DTahsppBkxAm6KjKA==}
     engines: {node: '>=22'}
     peerDependencies:
       '@tanstack/react-router': '>=1.170.0'
@@ -5500,7 +5500,7 @@ snapshots:
 
   '@vue/shared@3.5.43': {}
 
-  '@withmarfa/docs-kit@0.0.2-alpha.0(6a962dfeddc928162fbad93f9eac3cde)':
+  '@withmarfa/docs-kit@0.0.2-alpha.1(6a962dfeddc928162fbad93f9eac3cde)':
     dependencies:
       '@tanstack/react-router': 1.170.46(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@types/mdx': 2.0.14
