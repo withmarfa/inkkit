@@ -192,7 +192,6 @@ test('a bare address stays bare when text is pasted after it', async () => {
   })
 })
 
-// A bare address ends where the text after it lets it, so a link pasted directly after that text takes the address into angle brackets.
 test('a link pasted after text glued to a bare address saves both links', async () => {
   await withEditor(async (session) => {
     for (const [document, before, glued, href, after = ''] of [
@@ -254,7 +253,7 @@ test('a link pasted after text glued to a bare address saves both links', async 
   })
 })
 
-test('text pasted after a glued bare address with a space leaves the address bare', async () => {
+test('text pasted with a leading space after text glued to a bare address saves as before', async () => {
   await withEditor(async (session) => {
     const saved = await pasteAfter(session, 'Go http://old.com/a)b(c)', {
       text: ' more',

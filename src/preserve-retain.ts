@@ -571,7 +571,7 @@ export function retainSource(
       )
     )
       prefix--
-    // Text glued to an address, such as the `)` its source reads past, is part of what the address ends before.
+    // An edit straight after text glued to a bare address can lengthen that address, so the address joins the edit.
     else if (
       prefix > 1 &&
       before.children[prefix - 1]!.type === 'text' &&

@@ -248,7 +248,7 @@ export function retainRun(
         widened = true
       }
     }
-    // A bare address ends where what follows it lets it, so text glued to it that an edit follows takes the address into the edit.
+    // GFM drops trailing punctuation from a bare address only when an end follows it (micromark-extension-gfm-autolink-literal 2.1.0, `trail`), so an edit straight after glued text can lengthen the address.
     for (const [start, end] of old.links)
       if (
         old.bare.has(start) &&
