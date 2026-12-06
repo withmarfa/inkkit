@@ -1,3 +1,4 @@
+import { sourceReplacement } from './comments'
 import { editorLabels } from './labels'
 import type { Node as ProseNode } from '@milkdown/kit/prose/model'
 import { Plugin, PluginKey } from '@milkdown/kit/prose/state'
@@ -364,20 +365,38 @@ export function mermaidPreview(
             pos,
             fromLoad: true,
           })),
-        apply(tr, blocks, _previous, state) {
+        apply(tr, blocks, previous, state) {
           if (!tr.docChanged) return blocks
           const kept: TrackedBlock[] = []
           const claimed = new Set<number>()
+          const dropped: { block: TrackedBlock; source: string }[] = []
           for (const block of blocks) {
             const mapped = tr.mapping.mapResult(block.pos, 1)
             const node = mapped.deleted ? null : state.doc.nodeAt(mapped.pos)
-            if (!node || !isMermaid(node) || claimed.has(mapped.pos)) continue
+            if (!node || !isMermaid(node) || claimed.has(mapped.pos)) {
+              dropped.push({
+                block,
+                source: previous.doc.nodeAt(block.pos)?.textContent ?? '',
+              })
+              continue
+            }
             claimed.add(mapped.pos)
             kept.push({ ...block, pos: mapped.pos })
           }
-          for (const pos of mermaidPositions(state.doc))
-            if (!claimed.has(pos))
-              kept.push({ id: ++blockCount, pos, fromLoad: false })
+          // A source replacement is the host's or a source-mode edit, not an edit of the diagram in formatted mode.
+          const fromLoad = tr.getMeta(sourceReplacement) === true
+          for (const pos of mermaidPositions(state.doc)) {
+            if (claimed.has(pos)) continue
+            // A block rebuilt with the same source keeps its id, because its preview widget, keyed by source, is reused.
+            const source = state.doc.nodeAt(pos)?.textContent
+            const match = dropped.findIndex((item) => item.source === source)
+            const [same] = match < 0 ? [] : dropped.splice(match, 1)
+            kept.push(
+              same
+                ? { ...same.block, pos }
+                : { id: ++blockCount, pos, fromLoad },
+            )
+          }
           return kept.sort((a, b) => a.pos - b.pos)
         },
       },

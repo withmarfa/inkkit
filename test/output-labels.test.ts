@@ -587,3 +587,101 @@ test('no timer survives destroy', async () => {
     vi.useRealTimers()
   }
 })
+
+const described = (root: HTMLElement) =>
+  [...root.querySelectorAll('.inkkit-mermaid-preview')].map((preview) => {
+    const id = preview.getAttribute('aria-describedby')
+    return id ? root.querySelector(`#${id}`)?.textContent : undefined
+  })
+
+const keeps: [
+  string,
+  (editor: InkKitEditor, view: ReturnType<typeof viewOf>) => void,
+][] = [
+  [
+    'replaceSource',
+    (editor) =>
+      void editor.replaceSource(editor.snapshot().text.replace('A1', 'A9')),
+  ],
+  [
+    'a round trip through source mode',
+    (editor) => {
+      editor.setEditingMode('source')
+      const { snapshotId, text } = editor.textSnapshot()
+      editor.replaceTextRange(
+        { snapshotId, from: text.length, to: text.length },
+        '\n\nend',
+      )
+      editor.setEditingMode('formatted')
+    },
+  ],
+  [
+    'setNodeMarkup on the block',
+    (_editor, view) => {
+      const node = view.state.doc.firstChild!
+      view.dispatch(view.state.tr.setNodeMarkup(0, undefined, node.attrs))
+    },
+  ],
+]
+
+for (const [name, change] of keeps)
+  test(`a failed diagram kept through ${name} keeps its description and its announcement state`, async () => {
+    const { editor, root, destroy } = await mount({
+      diagramErrorAnnouncement: 'Erreur',
+      diagramRendered: 'Rendu',
+    })
+    try {
+      renderer.render.mockRejectedValue(failing)
+      vi.useFakeTimers()
+      editor.loadDocument({ ...input, text: blocks(2) })
+      await vi.advanceTimersByTimeAsync(2000)
+      typeInBlock(viewOf(editor), 0)
+      await vi.advanceTimersByTimeAsync(1000)
+      const [region] = regionsOf(root) as [HTMLElement]
+      expect(region.textContent).toBe('Erreur')
+      change(editor, viewOf(editor))
+      await vi.advanceTimersByTimeAsync(2000)
+      expect(regionsOf(root)[0]).toBe(region)
+      expect(described(root)).toEqual([
+        'Parse error\nA -->',
+        'Parse error\nA -->',
+      ])
+      renderer.render.mockResolvedValue(svg)
+      typeInBlock(viewOf(editor), 0)
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(region.textContent).toBe('Rendu')
+    } finally {
+      vi.useRealTimers()
+      await destroy()
+    }
+  })
+
+test('a host replacing the source announces nothing for the diagrams it changed', async () => {
+  const { editor, root, destroy } = await mount()
+  try {
+    renderer.render.mockRejectedValue(failing)
+    vi.useFakeTimers()
+    editor.loadDocument({ ...input, text: blocks(2) })
+    await vi.advanceTimersByTimeAsync(2000)
+    editor.replaceSource(editor.snapshot().text.replace('A0', 'A9'))
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(regionsOf(root).map((region) => region.textContent)).toEqual([
+      '',
+      '',
+    ])
+  } finally {
+    vi.useRealTimers()
+    await destroy()
+  }
+})
+
+test('the readable text names an image without alt text with the fallback label', async () => {
+  const { editor, destroy } = await mount({ imageFallbackName: 'Figure' })
+  try {
+    editor.loadDocument({ ...input, text: 'Before\n\n![](a.png)\n' })
+    expect(editor.textSnapshot().text).toContain('Figure')
+    expect(editor.textSnapshot().text).not.toContain('Image')
+  } finally {
+    await destroy()
+  }
+})
