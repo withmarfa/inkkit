@@ -135,6 +135,8 @@ A change to prose, or a release pull request that changes only the version and i
 
 **The required check.** The `CI result` job depends on every other job. It passes when each one succeeded or was skipped, and fails when one failed, was cancelled or never got a classification, so a skipped lane never leaves a required check pending. The `main` ruleset requires `CI result` alone, with branches up to date; add a new job to its `needs` list when you add a lane.
 
+**CodeQL.** `.github/workflows/codeql.yml` analyzes `javascript-typescript` and the workflows in `.github/workflows`, on pull requests that are ready, on pushes to `main` and weekly. It skips draft and Dependabot pull requests and changes to documentation alone. It is not a required check, and GitHub's default setup stays off so the code is analyzed once. A change to the workflow alone runs none of the lanes above.
+
 **Dependabot runs are held.** A run that Dependabot starts (it opens, pushes to or rebases a pull request) is held: every job is skipped, so it takes no runner, and the skipped `ci-result` job is never named `CI result`, so the required check stays expected and blocks a merge. To check a Dependabot pull request, start a run yourself with `gh pr ready --undo <number> && gh pr ready <number>`, or push a commit to its branch. Rerunning a held run leaves it held. Don't close and reopen the pull request, because closing it makes Dependabot drop the update. A release call is never held.
 
 **Not in the default suites.** These run on demand, and no workflow runs them:

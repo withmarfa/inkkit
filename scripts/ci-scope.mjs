@@ -6,8 +6,13 @@ export function scope(paths, { versionOnly = false } = {}) {
   const prose = (path) =>
     /^(README|AGENTS|CLAUDE)\.md$/.test(path) || /^docs\/.*\.md$/.test(path)
   const site = (path) => path.startsWith('site/')
+  // The CodeQL workflow runs on its own and nothing in CI reads it.
   const routing = (path) =>
-    ['scripts/ci-scope.mjs', 'scripts/ci-scope.test.mjs'].includes(path)
+    [
+      'scripts/ci-scope.mjs',
+      'scripts/ci-scope.test.mjs',
+      '.github/workflows/codeql.yml',
+    ].includes(path)
   const version = (path) => versionOnly && path === 'package.json'
   // The Swift package reads the shared RTF fixtures, and so does the workflow that defines its job.
   const swift = (path) =>
