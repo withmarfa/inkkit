@@ -1,4 +1,4 @@
-import { test, expect, observe, operation } from './fixtures'
+import { test, expect, observe, operation, caretAfterMatch } from './fixtures'
 
 const source = 'Before\n\n```mermaid\nflowchart LR\nA --> B\n```\n\nAfter\n'
 
@@ -63,5 +63,74 @@ test('a diagram that fails in the Diagram view shows its code @diagrams', async 
   await expect(page.locator('.ProseMirror pre > code')).toBeVisible()
   await expect(page.locator('.inkkit-mermaid-preview')).toContainText(
     'Diagram unavailable',
+  )
+})
+
+test('in the Diagram view the code shows while the caret is inside the block, and hides again @diagrams', async ({
+  page,
+  openFixture,
+}) => {
+  await openFixture('mermaid', '&diagramDisplay=diagram')
+  await operation(page, 'replaceSource', { text: source })
+  await expect(page.locator('.inkkit-mermaid-preview')).toHaveAttribute(
+    'data-state',
+    'ready',
+  )
+  const code = page.locator('.ProseMirror pre > code')
+  const height = async () => (await code.boundingBox())?.height ?? 0
+  expect(await height()).toBeLessThan(2)
+  await caretAfterMatch(page, 'Before')
+  expect(await height()).toBeLessThan(2)
+  await page.keyboard.press('ArrowDown')
+  await expect.poll(height).toBeGreaterThan(10)
+  await page.keyboard.type('Q')
+  await expect(code).toContainText('Q')
+  expect((await observe(page)).snapshot!.text).not.toBe(source)
+  await page.keyboard.press('Backspace')
+  await expect
+    .poll(async () => (await observe(page)).snapshot!.text)
+    .toBe(source)
+  expect(await height()).toBeGreaterThan(10)
+  await page.keyboard.press('ArrowUp')
+  await page.keyboard.press('ArrowUp')
+  await expect.poll(height).toBeLessThan(2)
+  await page.getByRole('button', { name: 'Diagram display' }).click()
+  await expect(
+    page.getByRole('menuitemradio', { name: 'Diagram' }),
+  ).toHaveAttribute('aria-checked', 'true')
+})
+
+test('Copy Image stays enabled in the Code view @diagrams', async ({
+  page,
+  openFixture,
+}) => {
+  await openFixture('mermaid')
+  await operation(page, 'replaceSource', { text: source })
+  await expect(page.locator('.inkkit-mermaid-preview')).toHaveAttribute(
+    'data-state',
+    'ready',
+  )
+  await page.getByRole('button', { name: 'Diagram display' }).click()
+  await page.getByRole('menuitemradio', { name: 'Code' }).click()
+  await page.getByRole('button', { name: 'Diagram display' }).click()
+  await expect(page.getByRole('menuitem', { name: 'Copy Image' })).toBeEnabled()
+})
+
+test('rendering.diagramMenu false draws no menu and leaves the block as it was @diagrams', async ({
+  page,
+  openFixture,
+}) => {
+  await openFixture('mermaid', '&diagramMenu=off')
+  await operation(page, 'replaceSource', { text: source })
+  await expect(page.locator('.inkkit-mermaid-preview')).toHaveAttribute(
+    'data-state',
+    'ready',
+  )
+  await expect(page.locator('.inkkit-diagram-controls')).toHaveCount(0)
+  await expect(
+    page.locator('.ProseMirror pre.inkkit-diagram-block'),
+  ).toHaveCount(0)
+  await expect(page.locator('.ProseMirror pre')).toHaveClass(
+    /inkkit-diagram-view-both/,
   )
 })

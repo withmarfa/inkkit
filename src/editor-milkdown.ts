@@ -257,6 +257,7 @@ export async function createMilkdownEditor(
         ? []
         : mermaidPreview(runtime.diagrams, (error) => runtime.report(error), {
             initial: options.rendering?.diagramDisplay ?? 'both',
+            menu: options.rendering?.diagramMenu !== false,
             root,
             visibleRect: runtime.visibleRect,
             copyText: runtime.copy,

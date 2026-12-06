@@ -38,6 +38,8 @@ A cut removes the selection only after you resolve. It removes nothing, and `eve
 
 A Mermaid block has a display menu with Diagram, Both and Code, and the actions Copy Image and Copy Code. Set `rendering.diagramDisplay` to `'diagram'` to start each block with only the diagram. The default is `'both'`. The choice is never saved, and it resets when a document loads.
 
+In the Diagram view, the code shows while the selection is inside the block, so the caret is never in hidden text. Set `rendering.diagramMenu` to `false` to draw no menu: a block then has no menu button and no extra Tab stop, and its Copy button and language picker keep their place.
+
 The actions appear when you set the events that carry them. Copy Code calls `events.copy` with the source, as the code block's Copy button does. Copy Image calls `events.copyImage` with a PNG of the rendered diagram, and is disabled until the diagram has rendered:
 
 ```ts

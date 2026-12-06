@@ -114,7 +114,7 @@ test('switching the view leaves the bytes, revision, selection, a pending edit a
     editorView.dispatch(editorView.state.tr.insertText('X', start + 1))
     editorView.dispatch(
       editorView.state.tr.setSelection(
-        TextSelection.create(editorView.state.doc, start + 3),
+        TextSelection.create(editorView.state.doc, 3),
       ),
     )
     const before = editor.snapshot()
@@ -273,3 +273,93 @@ test('a read-only editor still switches the view and copies, and changes nothing
     { copy: (t) => void copied.push(t) },
   )
 })
+
+test("a deleted diagram comes back through undo with the host view and a person's choice", () =>
+  mount(
+    async (editor, root) => {
+      const editorView = ctxOf(editor).get(editorViewCtx)
+      const remove = () => {
+        const start = blockStart(editor)
+        const node = editorView.state.doc.nodeAt(start)!
+        editorView.dispatch(
+          editorView.state.tr.delete(start, start + node.nodeSize),
+        )
+      }
+      expect(view(root)).toBe('diagram')
+      remove()
+      expect(root.querySelector('pre.inkkit-diagram-block')).toBeNull()
+      editor.undo()
+      expect(view(root)).toBe('diagram')
+      choose(root, 'Code')
+      remove()
+      editor.undo()
+      expect(view(root)).toBe('code')
+    },
+    {},
+    { rendering: { diagramDisplay: 'diagram' } },
+  ))
+
+test('with rendering.diagramMenu false a block has no menu button and keeps the starting view', async () => {
+  await mount(
+    async (_editor, root) => {
+      expect(root.querySelector('.inkkit-diagram-controls')).toBeNull()
+      expect(root.querySelector('pre.inkkit-diagram-block')).toBeNull()
+      expect(root.querySelector('pre.inkkit-diagram-view-code')).not.toBeNull()
+    },
+    {},
+    { rendering: { diagramDisplay: 'code', diagramMenu: false } },
+  )
+  await mount(async (_editor, root) => {
+    expect(root.querySelectorAll('.inkkit-diagram-controls')).toHaveLength(1)
+  })
+  await expect(
+    InkKitEditor.mount(
+      document.createElement('div'),
+      { changed() {} },
+      { rendering: { diagramMenu: 'no' as unknown as boolean } },
+    ),
+  ).rejects.toMatchObject({ code: 'invalid-argument' })
+})
+
+test('the code shows while the selection is inside a Diagram view block, and the choice is unchanged', () =>
+  mount(
+    async (editor, root) => {
+      const editorView = ctxOf(editor).get(editorViewCtx)
+      const start = blockStart(editor)
+      expect(view(root)).toBe('diagram')
+      editorView.dispatch(
+        editorView.state.tr.setSelection(
+          TextSelection.create(editorView.state.doc, start + 2),
+        ),
+      )
+      expect(view(root)).toBe('both')
+      editorView.dispatch(
+        editorView.state.tr.setSelection(
+          TextSelection.create(editorView.state.doc, 2),
+        ),
+      )
+      expect(view(root)).toBe('diagram')
+      editor.setEditable(false)
+      editorView.dispatch(
+        editorView.state.tr.setSelection(
+          TextSelection.create(editorView.state.doc, start + 2),
+        ),
+      )
+      expect(view(root)).toBe('both')
+    },
+    {},
+    { rendering: { diagramDisplay: 'diagram' } },
+  ))
+
+test('a view choice made during a composition is ignored', () =>
+  mount(async (editor, root) => {
+    const editorView = ctxOf(editor).get(editorViewCtx)
+    editorView.dom.dispatchEvent(new CompositionEvent('compositionstart'))
+    expect(editorView.composing).toBe(true)
+    choose(root, 'Code')
+    expect(view(root)).toBe('both')
+    editorView.dom.dispatchEvent(new CompositionEvent('compositionend'))
+    await vi.waitFor(() => expect(editorView.composing).toBe(false))
+    choose(root, 'Code')
+    expect(view(root)).toBe('code')
+  }))

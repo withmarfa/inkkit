@@ -51,6 +51,7 @@ const diagramDisplay = choose(
   ['both', 'diagram', 'code'],
   'both',
 ) as 'both' | 'diagram' | 'code'
+const diagramMenu = choose('diagramMenu', ['on', 'off'], 'on') === 'on'
 let appearance = choose('appearance', ['system', 'light', 'dark'], 'system')
 function applyAppearance() {
   const editors = element('editors')
@@ -495,6 +496,7 @@ async function reset(
           ? { codeHighlighting: false, diagramPreview: false }
           : {}),
         diagramDisplay,
+        diagramMenu,
         drawnSelection: settings.drawnSelection,
       },
       files:

@@ -401,6 +401,8 @@ export interface EditorOptions<F extends DocumentFormat = TextDocumentFormat> {
     diagramPreview?: boolean
     /** What each Mermaid block in a loaded document shows: `'both'` (the default), `'diagram'` or `'code'`. A person changes one block from its menu; the choice is never saved and resets when a document loads. A block the person adds shows both. Has no effect without diagram previews. Fixed at mount. */
     diagramDisplay?: DiagramDisplay
+    /** Draws the display menu at the upper right of each Mermaid block. Defaults to true. With `false` a block has no menu button and no extra Tab stop, its Copy button and language picker keep their place, and a person cannot change its view or copy it as an image. Has no effect without diagram previews. Fixed at mount. */
+    diagramMenu?: boolean
     /** Draws the caret at text height in formatted mode, where a fine pointer is the primary
      *  input. Defaults to true. */
     drawnSelection?: boolean
@@ -464,6 +466,7 @@ export function editorOptions(value: unknown): EditorOptions {
     'codeHighlighting',
     'diagramPreview',
     'diagramDisplay',
+    'diagramMenu',
     'drawnSelection',
   ])
   optionalBoolean(
@@ -471,6 +474,7 @@ export function editorOptions(value: unknown): EditorOptions {
     'options.rendering.codeHighlighting',
   )
   optionalBoolean(rendering?.diagramPreview, 'options.rendering.diagramPreview')
+  optionalBoolean(rendering?.diagramMenu, 'options.rendering.diagramMenu')
   if (!isOmitted(rendering?.diagramDisplay))
     expectOneOf(
       rendering?.diagramDisplay,
