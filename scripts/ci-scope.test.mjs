@@ -53,6 +53,9 @@ test('CI routing changes run only their own tests', () => {
     { ...none, playground: true },
   )
 })
+test('the CodeQL workflow runs no editor, browser or site job', () => {
+  assert.deepEqual(scope(['.github/workflows/codeql.yml']), none)
+})
 test('the Swift package, its fixtures and its job run the swift job', () => {
   for (const path of [
     'Package.swift',
