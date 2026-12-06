@@ -219,7 +219,6 @@ test('a link pasted after text glued to a bare address saves both links', async 
         '\\*',
         'http://old.com/a',
       ],
-      ['Go ada@old.com.', 'Go <ada@old.com>', '.', 'mailto:ada@old.com'],
       [
         '# Go http://old.com/a)b(c)',
         '# Go <http://old.com/a)b(c>',
@@ -253,6 +252,22 @@ test('a link pasted after text glued to a bare address saves both links', async 
   })
 })
 
+test('a link pasted after an email address and a full stop saves both links', async () => {
+  await withEditor(async (session) => {
+    for (const [paste, expected] of [
+      [web('http://example.com'), 'Go <ada@old.com>.http://example.com'],
+      [
+        web('http://example.com', 'Example'),
+        'Go ada@old.com.[Example](http://example.com)',
+      ],
+    ] as const) {
+      const saved = await pasteAfter(session, 'Go ada@old.com.', paste)
+      expect(saved).toBe(expected)
+      reopens(session, saved, ['mailto:ada@old.com', 'http://example.com'])
+    }
+  })
+})
+
 test('text pasted with a leading space after text glued to a bare address saves as before', async () => {
   await withEditor(async (session) => {
     const saved = await pasteAfter(session, 'Go http://old.com/a)b(c)', {
@@ -260,5 +275,35 @@ test('text pasted with a leading space after text glued to a bare address saves 
       html: '',
     })
     expect(saved).toBe('Go <http://old.com/a)b(c>) more')
+  })
+})
+
+test('an address glued to a bare address stays bare when the edit does not continue it', async () => {
+  await withEditor(async (session) => {
+    for (const [document, paste, expected] of [
+      [
+        'Go ada@old.com.',
+        web('mailto:b@c.com', 'b@c.com'),
+        'Go ada@old.com.<b@c.com>',
+      ],
+      [
+        'Go http://old.com/a.',
+        { text: '<b@c.com>', html: '' },
+        'Go http://old.com/a.<b@c.com>',
+      ],
+      [
+        'Go http://old.com/a)b(c)',
+        { text: '<http://e.com>', html: '' },
+        'Go http://old.com/a)b(c)<http://e.com>',
+      ],
+      [
+        'Go http://old.com/a)![i](x.png)',
+        web('http://example.com'),
+        'Go http://old.com/a)![i](x.png)<http://example.com>',
+      ],
+    ] as const) {
+      const saved = await pasteAfter(session, document, paste)
+      expect(saved).toBe(expected)
+    }
   })
 })

@@ -162,6 +162,19 @@ function runOffsets(
     : undefined
 }
 
+// GFM drops trailing punctuation from a bare address only when an end follows it (micromark-extension-gfm-autolink-literal 2.1.0): a web path runs until whitespace or `<`, and an email domain continues over a lone `.` only before an alphanumeric. Text written after `glued` text lengthens the address only then; a non-text node (read as U+FFFC) ends it.
+export function continuesAddress(
+  address: string,
+  glued: string,
+  written: string,
+): boolean {
+  if (/[\s<\uFFFC]/.test(glued) || !/^[^\s<]/.test(written)) return false
+  return (
+    /^(?:https?:\/\/|www\.)/i.test(address) ||
+    (glued === '.' && /^[a-z\d]/i.test(written))
+  )
+}
+
 // The edit, widened to the inline syntax it touches, is written as the canonical writer writes it: kept escapes or delimiters could change how new neighbours read.
 export function retainRun(
   before: readonly SourceNode[],
@@ -196,6 +209,7 @@ export function retainRun(
       now.breaks.has(b.length - 1 - suffix)
   )
     suffix++
+  const written = canonical.slice(now.offsets[prefix], newTo)
   const reference = /^&(?:#[xX][\da-fA-F]+|#\d+|[A-Za-z][A-Za-z\d]+);$/
   const encodedBoundary = (oldIndex: number, newIndex: number) =>
     reference.test(
@@ -248,12 +262,11 @@ export function retainRun(
         widened = true
       }
     }
-    // GFM drops trailing punctuation from a bare address only when an end follows it (micromark-extension-gfm-autolink-literal 2.1.0, `trail`), so an edit straight after glued text can lengthen the address.
     for (const [start, end] of old.links)
       if (
         old.bare.has(start) &&
         end < prefix &&
-        !/\s/.test(a.slice(end, prefix))
+        continuesAddress(a.slice(start, end), a.slice(end, prefix), written)
       ) {
         prefix = start
         widened = true
