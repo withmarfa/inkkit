@@ -162,7 +162,7 @@ function runOffsets(
     : undefined
 }
 
-// GFM drops trailing punctuation from a bare address only when an end follows it (micromark-extension-gfm-autolink-literal 2.1.0): a web path runs until whitespace or `<`, and an email domain continues over a lone `.` only before an alphanumeric. Text written after `glued` text lengthens the address only then; a non-text node (read as U+FFFC) ends it.
+// micromark-extension-gfm-autolink-literal 2.1.0 drops trailing punctuation from a bare address only before an end: whitespace or `<`, and for a web address also `]` before `(` or `[`. An email domain takes a `.` only before a letter or digit, and must end in a letter. Glued text holding whitespace, `<` or a non-text node (read as U+FFFC) has already ended the address.
 export function continuesAddress(
   address: string,
   glued: string,

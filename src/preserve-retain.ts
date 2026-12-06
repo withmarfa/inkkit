@@ -573,7 +573,7 @@ export function retainSource(
       )
     )
       prefix--
-    // An edit straight after text glued to a bare address can lengthen it, so the address joins the edit.
+    // An edit straight after text glued to a bare address can change how it reads, so the address joins the edit.
     else if (
       prefix > 1 &&
       before.children[prefix - 1]!.type === 'text' &&

@@ -278,7 +278,7 @@ test('text pasted with a leading space after text glued to a bare address saves 
   })
 })
 
-test('an address glued to a bare address stays bare when the edit does not continue it', async () => {
+test('a bare address with text glued to it stays bare when the pasted address cannot continue it', async () => {
   await withEditor(async (session) => {
     for (const [document, paste, expected] of [
       [
