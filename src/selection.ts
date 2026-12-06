@@ -222,7 +222,7 @@ function blockRanges(view: EditorView): Range[] {
 const rootOf = (view: EditorView) =>
   view.dom.closest<HTMLElement>('.inkkit-root')!
 
-// Detects an engine that has the Custom Highlight API and can style `::highlight()`; the drawn layer paints the selection with or without it.
+// Keep the `::highlight()` selector check: without the drawn layer, an engine with `Highlight` that cannot style it would hide its own selection and paint none.
 const paintable = () =>
   typeof Highlight === 'function' &&
   'highlights' in CSS &&

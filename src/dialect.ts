@@ -823,7 +823,7 @@ const imageWriter: MilkdownPlugin = (ctx) => async () => {
   })
 }
 
-// Adds paragraph alignment and keeps a final break, which preset-commonmark 7.22.3 drops.
+// preset-commonmark 7.22.3 drops a paragraph's final break; this writer keeps it.
 const preserveSpacerParagraphs = paragraphSchema.extendSchema(
   (base) => (ctx) => {
     const schema = base(ctx)
