@@ -1,6 +1,7 @@
 import { editorViewCtx, parserCtx, remarkCtx } from '@milkdown/kit/core'
 import { Fragment } from '@milkdown/kit/prose/model'
 import { portableClipboard } from '../clipboard'
+import { editorLabels } from '../labels'
 import { coded } from '../errors'
 import { sourceSelection } from '../source'
 import { Preservation } from '../preserve'
@@ -52,6 +53,7 @@ export const markdownFormat: FormatHandler = {
       signal,
       output.diagrams(),
       output.root(),
+      editorLabels(output.ctx()),
     )
   },
   async clipboard({ snapshot, all, version, output, run, assertCurrent }) {
@@ -125,6 +127,7 @@ export const markdownFormat: FormatHandler = {
         output.linkSchemes(),
         output.diagrams(),
         output.root(),
+        editorLabels(output.ctx()),
       ),
     )
     const metadata = referenceMetadata(

@@ -463,7 +463,7 @@ const labelGroups = [
     about:
       'Tasks, diagrams, footnotes, comments, kept Markdown and front matter.',
     match:
-      /^(taskCheckbox|diagram|footnote|comment|preservedMarkdown|frontMatter|editFrontMatter)/,
+      /^(taskCheckbox|diagram|printedDiagram|footnote|comment|preservedMarkdown|frontMatter|editFrontMatter)/,
   },
 ]
 

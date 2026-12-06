@@ -3,6 +3,7 @@ import type { Ctx } from '@milkdown/kit/ctx'
 import { Slice } from '@milkdown/kit/prose/model'
 import { clipboardContent, clipboardText } from '../clipboard'
 import { printableMarkdown } from '../print'
+import { editorLabels } from '../labels'
 import { richTextFromText, richTextText, tableFits } from './rich-text-model'
 import { richTextPaste } from './rich-text-import'
 import {
@@ -60,6 +61,9 @@ export const richTextFormat: FormatHandler = {
       output.context(),
       undefined,
       signal,
+      undefined,
+      undefined,
+      editorLabels(output.ctx()),
     )
   },
   async clipboard({ all, version, output, assertCurrent }) {

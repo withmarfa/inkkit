@@ -8,6 +8,7 @@ import { fileReference } from './linked-syntax'
 import { sourceFrontmatter } from './literals'
 import { diagramImage, renderDiagram, type DiagramStore } from './mermaid'
 import { captureDiagramTheme } from './diagram-theme'
+import { defaultLabels, type ResolvedLabels } from './labels'
 import { portableFile, portableFileImage } from './portable-files'
 import { withFileSignal } from './files'
 import {
@@ -337,6 +338,7 @@ export async function printableMarkdown(
   signal: AbortSignal = new AbortController().signal,
   diagrams?: DiagramStore,
   diagramRoot?: HTMLElement,
+  labels: ResolvedLabels = defaultLabels,
 ): Promise<PrintableContent> {
   signal.throwIfAborted()
   const diagramTheme = captureDiagramTheme(diagramRoot)
@@ -396,7 +398,7 @@ export async function printableMarkdown(
       if (!node) throw new Error('The authored image is unavailable.')
       const reference = fileReference(node)
       const file = files
-        ? await portableFile(node, files, context, signal)
+        ? await portableFile(node, files, context, signal, labels)
         : undefined
       if (file && file.presentation.kind !== 'image') {
         const fallback = document.createElement('span')
@@ -452,7 +454,7 @@ export async function printableMarkdown(
       )
     } catch (error) {
       signal.throwIfAborted()
-      const message = `${error instanceof Error ? error.message : 'This diagram could not be rendered.'} The source is printed below.`
+      const message = `${error instanceof Error ? error.message : labels.diagramNotRendered} ${labels.diagramSourcePrinted}`
       warnings.push({ code: 'diagram-unavailable', message })
       const warning = document.createElement('p')
       warning.textContent = message
@@ -471,7 +473,7 @@ export async function printableMarkdown(
       figure.className = 'inkkit-print-diagram'
       const element = document.createElement('img')
       element.setAttribute('src', bytesToDataURL(image.bytes, image.mimeType))
-      element.setAttribute('alt', 'Mermaid diagram')
+      element.setAttribute('alt', labels.printedDiagramAlt)
       figure.append(element)
       images.set(element, image)
       code.parentElement!.replaceWith(figure)

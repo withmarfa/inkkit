@@ -25,6 +25,7 @@ import type { EditorView } from '@milkdown/kit/prose/view'
 import { $prose } from '@milkdown/kit/utils'
 import { pasteSpreadsheet } from './spreadsheet'
 import { clipboardContent } from './clipboard'
+import { editorLabels, fillLabel } from './labels'
 import { semanticSignature } from './preserve-shape'
 import { importableSlice, topLevel } from './html-import'
 import { importedLinksMeta } from './link-form'
@@ -444,7 +445,9 @@ export class PasteController {
       let slice: Slice
       const placeholders: string[] = []
       const placeholder = (name: string): string => {
-        const text = `[${name}: image unavailable]`
+        const text = fillLabel(editorLabels(ctx).imageUnavailable, {
+          alt: name,
+        })
         placeholders.push(text)
         return text
       }
@@ -969,7 +972,10 @@ function visibleContent(ctx: Ctx, html: string): DocumentFragment {
       source.length > 30000 ||
       diagram.childElementCount !== 1 ||
       diagram.textContent?.trim() ||
-      image?.getAttribute('alt') !== `Mermaid diagram: ${source}`
+      !(
+        image?.hasAttribute('data-inkkit-mermaid-image') ||
+        image?.getAttribute('alt') === `Mermaid diagram: ${source}`
+      )
     )
       continue
     const pre = document.createElement('pre')

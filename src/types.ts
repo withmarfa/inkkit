@@ -495,7 +495,7 @@ export interface ViewportOptions {
 }
 /** Where `revealTextRange` and `navigateHeading` put their target. */
 export interface RevealOptions {
-  /** `'nearest'` scrolls the least that shows the target. `'start'` puts the top of the target's first line at the top of the visible area that `setViewport` describes, plus `margin`, and scrolls to the end of the document when it cannot scroll that far. Defaults to `'nearest'`. */
+  /** `'nearest'` scrolls the least that shows the target. `'start'` puts the top of the target's first line at the top of the visible area that `setViewport` describes, plus `margin`, and scrolls to the end of the document when it cannot scroll that far. */
   align?: 'nearest' | 'start'
   /** CSS pixels, not negative, between the top of the visible area and the target with `align: 'start'`. Defaults to 0. */
   margin?: number
@@ -584,6 +584,36 @@ export interface EditorLabels {
   frontMatter: string
   /** Button that shows front matter's YAML to edit. */
   editFrontMatter: string
+  /** What a screen reader announces when a diagram preview settles on an error. The parser's diagnostic is its description. */
+  diagramErrorAnnouncement?: string
+  /** Name of an image that has no alt text, in copied and printed text. */
+  imageFallbackName?: string
+  /** Copied text for an image that cannot be exported. `{alt}` is the image's alt text. */
+  imageUnavailable?: string
+  /** Alt text of a copied diagram image. `{source}` is the diagram source. */
+  diagramImageAlt?: string
+  /** Alt text of a printed diagram image. */
+  printedDiagramAlt?: string
+  /** Printed message for a diagram that cannot be drawn, when the renderer gives no message.*/
+  diagramNotRendered?: string
+  /** Printed sentence that follows a diagram's failure message. */
+  diagramSourcePrinted?: string
+  /** Name of a file that has no label, in copied and printed text. */
+  fileFallbackName?: string
+  /** Copied and printed text for a file that is missing. `{label}` is the file's label. */
+  fileDescriptionMissing?: string
+  /** Copied and printed text for a file that failed to load. `{label}` is the file's label. */
+  fileDescriptionError?: string
+  /** Copied and printed text for a file shown as a card. `{kind}` is the kind's name and `{label}` the file's label. */
+  fileDescription?: string
+  /** Kind name for an audio file in `fileDescription`. */
+  fileKindAudio?: string
+  /** Kind name for a video file in `fileDescription`. */
+  fileKindVideo?: string
+  /** Kind name for a PDF in `fileDescription`. */
+  fileKindPDF?: string
+  /** Kind name for any other file in `fileDescription`. */
+  fileKindFile?: string
 }
 /** An outline entry. Pass it back to `navigateHeading`; it goes stale when the document changes. */
 export interface Heading extends Readonly<DocumentVersion> {
@@ -622,9 +652,9 @@ export interface TableOptions {
   columns?: number
   /** `sortRows`: zero-based. Defaults to the column of the selection. */
   column?: number
-  /** `sortRows`. Defaults to `ascending`. */
+  /** `sortRows`. */
   order?: 'ascending' | 'descending'
-  /** `sortRows`. Defaults to `text`. */
+  /** `sortRows`. */
   comparison?: 'text' | 'number'
 }
 

@@ -163,7 +163,10 @@ export function slashSession(
         if (command === 'diagram' && !host.diagrams) return
         const name =
           host.labels[
-            `slash${command[0]!.toUpperCase()}${command.slice(1)}` as keyof EditorLabels
+            `slash${command[0]!.toUpperCase()}${command.slice(1)}` as Extract<
+              keyof EditorLabels,
+              `slash${string}`
+            >
           ]
         if (
           ![name, ...aliases[index]!.split(' ')].some((word) =>
