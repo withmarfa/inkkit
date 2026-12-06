@@ -24,6 +24,7 @@ interface TextRuntime {
   version(): DocumentVersion
   format(): DocumentFormat
   mode(): EditingMode
+  imageFallbackName(): string
 }
 
 interface TextScope {
@@ -55,7 +56,10 @@ export class EditorText {
         id: `${this.textIdentity}:${key}`,
         projection: this.runtime.literal()
           ? { text: this.runtime.element().value, spans: [] }
-          : readableProjection(this.runtime.view().state.doc),
+          : readableProjection(
+              this.runtime.view().state.doc,
+              this.runtime.imageFallbackName(),
+            ),
       }
     return this.textScope
   }

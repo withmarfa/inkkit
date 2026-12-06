@@ -5,6 +5,7 @@ import type {
   Slice,
 } from '@milkdown/kit/prose/model'
 import type { EditorState, Transaction } from '@milkdown/kit/prose/state'
+import type { ResolvedLabels } from '../labels'
 import type { DiagramStore } from '../mermaid'
 import type {
   ClipboardInput,
@@ -42,6 +43,7 @@ export interface RichTextBehaviour {
   copy(
     state: EditorState,
     linkSchemes: ReadonlySet<string>,
+    labels: ResolvedLabels,
   ): { text: string; html: string }
 }
 

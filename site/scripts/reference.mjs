@@ -450,7 +450,8 @@ const labelGroups = [
   },
   {
     title: 'Files and images',
-    about: 'File cards and image resizing.',
+    about:
+      'File cards, image resizing, and the text copies and prints write for files and images.',
     match: /^(file|image)/,
   },
   {
@@ -463,7 +464,7 @@ const labelGroups = [
     about:
       'Tasks, diagrams, footnotes, comments, kept Markdown and front matter.',
     match:
-      /^(taskCheckbox|diagram|footnote|comment|preservedMarkdown|frontMatter|editFrontMatter)/,
+      /^(taskCheckbox|diagram|printedDiagram|footnote|comment|preservedMarkdown|frontMatter|editFrontMatter)/,
   },
 ]
 

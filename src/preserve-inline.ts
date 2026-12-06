@@ -106,6 +106,7 @@ function runOffsets(
       decoded: string
       offsets: number[]
       links: Array<[number, number]>
+      bare: Set<number>
       breaks: Set<number>
       tokens: Map<number, string>
     }
@@ -113,6 +114,7 @@ function runOffsets(
   let decoded = ''
   const offsets = [from]
   const links: Array<[number, number]> = []
+  const bare = new Set<number>()
   const breaks = new Set<number>()
   const tokens = new Map<number, string>()
   let at = from
@@ -131,6 +133,7 @@ function runOffsets(
     const angle = label !== undefined && raw === `<${label}>`
     if (label !== undefined && (raw === label || angle)) {
       links.push([decoded.length, decoded.length + label.length])
+      if (!angle) bare.add(decoded.length)
       decoded += label
       for (let index = 1; index <= label.length; index++)
         offsets.push(
@@ -154,7 +157,25 @@ function runOffsets(
     afterBreak = node.type === 'break'
     at = end
   }
-  return at === to ? { decoded, offsets, links, breaks, tokens } : undefined
+  return at === to
+    ? { decoded, offsets, links, bare, breaks, tokens }
+    : undefined
+}
+
+let gluedAddresses = false
+
+export function withGluedAddresses<T>(run: () => T): T {
+  gluedAddresses = true
+  try {
+    return run()
+  } finally {
+    gluedAddresses = false
+  }
+}
+
+// micromark-extension-gfm-autolink-literal 2.1.0 ends an address at whitespace or `<`, so glued text holding either, or a non-text node (read as U+FFFC), has already ended it.
+export function widensGlued(glued: string): boolean {
+  return gluedAddresses && glued !== '' && !/[\s<\uFFFC]/.test(glued)
 }
 
 // The edit, widened to the inline syntax it touches, is written as the canonical writer writes it: kept escapes or delimiters could change how new neighbours read.
@@ -243,6 +264,15 @@ export function retainRun(
         widened = true
       }
     }
+    for (const [start, end] of old.links)
+      if (
+        old.bare.has(start) &&
+        end < prefix &&
+        widensGlued(a.slice(end, prefix))
+      ) {
+        prefix = start
+        widened = true
+      }
     for (const [links, length] of [
       [old.links, a.length],
       [now.links, b.length],

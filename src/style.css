@@ -1950,7 +1950,9 @@
 .inkkit-root .inkkit-suggestion-glyph::before {
   content: attr(data-glyph);
 }
-.inkkit-root .inkkit-suggestions-status {
+.inkkit-root .inkkit-suggestions-status,
+.inkkit-root .inkkit-diagram-status,
+.inkkit-root .inkkit-diagram-detail {
   position: absolute;
   width: 1px;
   height: 1px;

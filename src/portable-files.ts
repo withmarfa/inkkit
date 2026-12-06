@@ -1,6 +1,7 @@
 import type { Node } from '@milkdown/kit/prose/model'
 import { resolveFile, withFileSignal } from './files'
 import { fileReference } from './linked-syntax'
+import { fillLabel, type ResolvedLabels } from './labels'
 import type {
   DocumentContext,
   FileAdapter,
@@ -22,6 +23,7 @@ export async function portableFile(
   adapter: FileAdapter | undefined,
   context: DocumentContext,
   signal: AbortSignal,
+  labels: ResolvedLabels,
 ): Promise<PortableFile | undefined> {
   if (!adapter) return undefined
   const reference = fileReference(node)
@@ -37,12 +39,29 @@ export async function portableFile(
     }
   }
   const label =
-    presentation.label || reference.label || reference.reference || 'File'
+    presentation.label ||
+    reference.label ||
+    reference.reference ||
+    labels.fileFallbackName
   const kind = presentation.kind
-  const description =
-    kind === 'missing' || kind === 'error'
-      ? `[File: ${label} (${kind === 'missing' ? 'unavailable' : 'error'})]`
-      : `[${kind === 'pdf' ? 'PDF' : kind[0]!.toUpperCase() + kind.slice(1)}: ${label}]`
+  const kindName = {
+    image: labels.imageFallbackName,
+    audio: labels.fileKindAudio,
+    video: labels.fileKindVideo,
+    pdf: labels.fileKindPDF,
+    file: labels.fileKindFile,
+  }
+  const description = fillLabel(
+    kind === 'missing'
+      ? labels.fileDescriptionMissing
+      : kind === 'error'
+        ? labels.fileDescriptionError
+        : labels.fileDescription,
+    {
+      label,
+      kind: kind === 'missing' || kind === 'error' ? '' : kindName[kind],
+    },
+  )
   return { reference, presentation, label, description }
 }
 

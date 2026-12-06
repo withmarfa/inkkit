@@ -3,7 +3,20 @@ import { $ctx } from '@milkdown/kit/utils'
 import { mac } from './modifier'
 import type { EditorLabels } from './types'
 
-export const defaultLabels: Readonly<EditorLabels> = {
+/** Labels with every optional key filled in by InkKit's English. */
+export type ResolvedLabels = Readonly<Required<EditorLabels>>
+
+/** Fills `{name}` placeholders in a label. */
+export function fillLabel(
+  template: string,
+  values: Readonly<Record<string, string>>,
+): string {
+  return template.replace(/\{(\w+)\}/g, (match, name: string) =>
+    Object.hasOwn(values, name) ? values[name]! : match,
+  )
+}
+
+export const defaultLabels: ResolvedLabels = {
   suggestions: 'Suggestions',
   suggestionsEmpty: 'No matches',
   suggestionsLoading: 'Loading…',
@@ -67,13 +80,29 @@ export const defaultLabels: Readonly<EditorLabels> = {
   preservedMarkdown: 'Preserved Markdown',
   frontMatter: 'Properties',
   editFrontMatter: 'Edit Properties',
+  diagramErrorAnnouncement: 'Diagram unavailable',
+  diagramRendered: 'Diagram rendered',
+  imageFallbackName: 'Image',
+  imageUnavailable: '[{alt}: image unavailable]',
+  diagramImageAlt: 'Mermaid diagram: {source}',
+  printedDiagramAlt: 'Mermaid diagram',
+  diagramNotRendered: 'This diagram could not be rendered.',
+  diagramSourcePrinted: 'The source is printed below.',
+  fileFallbackName: 'File',
+  fileDescriptionMissing: '[File: {label} (unavailable)]',
+  fileDescriptionError: '[File: {label} (error)]',
+  fileDescription: '[{kind}: {label}]',
+  fileKindAudio: 'Audio',
+  fileKindVideo: 'Video',
+  fileKindPDF: 'PDF',
+  fileKindFile: 'File',
 }
 
-export const labelsCtx = $ctx<Readonly<EditorLabels>, 'inkkitLabels'>(
+export const labelsCtx = $ctx<ResolvedLabels, 'inkkitLabels'>(
   defaultLabels,
   'inkkitLabels',
 )
 
-export function editorLabels(ctx: Ctx): Readonly<EditorLabels> {
+export function editorLabels(ctx: Ctx): ResolvedLabels {
   return ctx.isInjected(labelsCtx.key) ? ctx.get(labelsCtx.key) : defaultLabels
 }

@@ -9,6 +9,7 @@ import {
 } from '@milkdown/kit/prose/model'
 import type { Transaction } from '@milkdown/kit/prose/state'
 import { isInTable, selectedRect } from '@milkdown/kit/prose/tables'
+import { editorLabels } from './labels'
 import { InkKitError } from './types'
 import type { PasteInput } from './paste'
 import { literalCommentSpans } from './comments'
@@ -54,7 +55,9 @@ export function pasteSpreadsheet(
     const probe = fragment.cloneNode(true) as DocumentFragment
     for (const image of probe.querySelectorAll('img'))
       image.replaceWith(
-        document.createTextNode(image.getAttribute('alt') ?? 'Image'),
+        document.createTextNode(
+          image.getAttribute('alt') ?? editorLabels(ctx).imageFallbackName,
+        ),
       )
     try {
       htmlGrid(view.state.schema, probe)

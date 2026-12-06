@@ -3,6 +3,7 @@ import type { Ctx } from '@milkdown/kit/ctx'
 import { Slice } from '@milkdown/kit/prose/model'
 import { clipboardContent, clipboardText } from '../clipboard'
 import { printableMarkdown } from '../print'
+import { editorLabels } from '../labels'
 import { richTextFromText, richTextText, tableFits } from './rich-text-model'
 import { richTextPaste } from './rich-text-import'
 import {
@@ -47,9 +48,9 @@ export const richTextFormat: FormatHandler = {
     linkedUnderlines,
     inLink,
     paste: richTextPaste,
-    copy(state, linkSchemes) {
+    copy(state, linkSchemes, labels) {
       const content = state.selection.content().content
-      return clipboardContent(content, state.schema, linkSchemes)
+      return clipboardContent(content, state.schema, linkSchemes, labels)
     },
   },
   async print({ doc, signal, output }) {
@@ -60,6 +61,9 @@ export const richTextFormat: FormatHandler = {
       output.context(),
       undefined,
       signal,
+      undefined,
+      undefined,
+      editorLabels(output.ctx()),
     )
   },
   async clipboard({ all, version, output, assertCurrent }) {
@@ -73,8 +77,14 @@ export const richTextFormat: FormatHandler = {
       content,
       state.schema,
       output.linkSchemes(),
+      editorLabels(output.ctx()),
     )
-    const text = clipboardText(content)
+    const text = clipboardText(
+      content,
+      undefined,
+      undefined,
+      editorLabels(output.ctx()),
+    )
     assertCurrent()
     return { ...version, text, html, markdown, images: [], diagrams: [] }
   },

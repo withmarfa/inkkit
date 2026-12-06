@@ -25,6 +25,7 @@ import type { EditorView } from '@milkdown/kit/prose/view'
 import { $prose } from '@milkdown/kit/utils'
 import { pasteSpreadsheet } from './spreadsheet'
 import { clipboardContent } from './clipboard'
+import { editorLabels, fillLabel } from './labels'
 import { semanticSignature } from './preserve-shape'
 import { importableSlice, topLevel } from './html-import'
 import { importedLinksMeta } from './link-form'
@@ -443,8 +444,11 @@ export class PasteController {
       const schema = view.state.schema
       let slice: Slice
       const placeholders: string[] = []
+      const { imageFallbackName } = editorLabels(ctx)
       const placeholder = (name: string): string => {
-        const text = `[${name}: image unavailable]`
+        const text = fillLabel(editorLabels(ctx).imageUnavailable, {
+          alt: name,
+        })
         placeholders.push(text)
         return text
       }
@@ -509,7 +513,7 @@ export class PasteController {
         let index = 0
         for (const element of elements) {
           const source = element.getAttribute('src') ?? ''
-          const alt = element.getAttribute('alt') ?? 'Image'
+          const alt = element.getAttribute('alt') ?? imageFallbackName
           try {
             let reference = imported.get(source)
             if (!reference) {
@@ -568,7 +572,9 @@ export class PasteController {
                 )
               : elements[position]
             if (!element || !container.contains(element)) {
-              const text = schema.text(placeholder(node.attrs.alt || 'Image'))
+              const text = schema.text(
+                placeholder(node.attrs.alt || imageFallbackName),
+              )
               return node.isBlock
                 ? schema.nodes.paragraph!.create(null, text)
                 : text
@@ -628,7 +634,7 @@ export class PasteController {
             this.assertContext(context, operation)
             const imageNode = schema.nodes.image?.create({
               src: imported.reference,
-              alt: image.filename ?? 'Image',
+              alt: image.filename ?? imageFallbackName,
             })
             if (!imageNode)
               throw new InkKitError(
@@ -645,7 +651,7 @@ export class PasteController {
             nodes.push(
               schema.nodes.paragraph!.create(
                 null,
-                schema.text(placeholder(image.filename ?? 'Image')),
+                schema.text(placeholder(image.filename ?? imageFallbackName)),
               ),
             )
             this.options.onError?.(
@@ -963,13 +969,16 @@ function visibleContent(ctx: Ctx, html: string): DocumentFragment {
     'figure[data-inkkit-mermaid]',
   )) {
     const source = diagram.getAttribute('data-inkkit-mermaid') ?? ''
-    // The source is taken only from a figure holding just the diagram image that shows it as its text alternative; otherwise the figure imports as what it shows.
+    // The source is taken only from a figure holding just the diagram image, marked as InkKit's or showing the source as its text alternative; otherwise the figure imports as what it shows.
     const image = diagram.querySelector(':scope > img')
     if (
       source.length > 30000 ||
       diagram.childElementCount !== 1 ||
       diagram.textContent?.trim() ||
-      image?.getAttribute('alt') !== `Mermaid diagram: ${source}`
+      !(
+        image?.hasAttribute('data-inkkit-mermaid-image') ||
+        image?.getAttribute('alt') === `Mermaid diagram: ${source}`
+      )
     )
       continue
     const pre = document.createElement('pre')

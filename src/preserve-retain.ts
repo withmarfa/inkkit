@@ -34,6 +34,7 @@ import { liftedSource, retainParts } from './preserve-containers'
 import {
   locateChildren,
   retainRun,
+  widensGlued,
   retainText,
   retainBoundaryText,
   rewrittenAddress,
@@ -571,6 +572,22 @@ export function retainSource(
       )
     )
       prefix--
+    else if (
+      prefix > 1 &&
+      before.children[prefix - 1]!.type === 'text' &&
+      before.children[prefix - 2]!.type === 'link' &&
+      widensGlued(String(before.children[prefix - 1]!.value)) &&
+      rewrittenAddress(
+        before.type,
+        before.children,
+        prefix - 2,
+        after.children,
+        prefix - 2,
+        source,
+        canonical,
+      )
+    )
+      prefix -= 2
     if (
       suffix &&
       rewrittenAddress(
