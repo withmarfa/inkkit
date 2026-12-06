@@ -2,7 +2,13 @@ import { isHistoryTransaction } from '@milkdown/kit/prose/history'
 import { sourceReplacement } from './comments'
 import { editorLabels } from './labels'
 import type { Node as ProseNode } from '@milkdown/kit/prose/model'
-import { Plugin, PluginKey } from '@milkdown/kit/prose/state'
+import { GapCursor } from '@milkdown/kit/prose/gapcursor'
+import {
+  Plugin,
+  PluginKey,
+  Selection,
+  TextSelection,
+} from '@milkdown/kit/prose/state'
 import type { EditorView } from '@milkdown/kit/prose/view'
 import { Decoration, DecorationSet } from '@milkdown/kit/prose/view'
 import { $prose } from '@milkdown/kit/utils'
@@ -197,6 +203,13 @@ interface DiagramState {
 }
 
 const droppedLimit = 16
+
+function afterBlock(doc: ProseNode, end: number): Selection {
+  const $end = doc.resolve(end)
+  const next = Selection.findFrom($end, 1, true)
+  if (next instanceof TextSelection) return next
+  return new GapCursor($end)
+}
 
 export interface DiagramDisplayHost {
   initial: DiagramDisplay
@@ -546,10 +559,10 @@ export function mermaidPreview(
             const blockId = tracked?.id
             if (tracked) {
               // Hidden code must not hold the caret, so it shows while the selection is inside it.
+              const end = pos + node.nodeSize
               const shown =
                 tracked.display === 'diagram' &&
-                from > pos &&
-                to < pos + node.nodeSize
+                ((from > pos && from < end) || (to > pos && to < end))
                   ? 'both'
                   : tracked.display
               widgets.push(
@@ -573,14 +586,28 @@ export function mermaidPreview(
                           ?.display ?? display.initial,
                       choose: (choice) => {
                         if (view.composing) return
-                        view.dispatch(
-                          view.state.tr
-                            .setMeta(blocksKey, {
-                              id: tracked.id,
-                              display: choice,
-                            })
-                            .setMeta('addToHistory', false),
-                        )
+                        const tr = view.state.tr
+                          .setMeta(blocksKey, {
+                            id: tracked.id,
+                            display: choice,
+                          })
+                          .setMeta('addToHistory', false)
+                        const at = blocksKey
+                          .getState(view.state)
+                          ?.blocks.find((block) => block.id === tracked.id)?.pos
+                        const block =
+                          at === undefined ? null : view.state.doc.nodeAt(at)
+                        if (choice === 'diagram' && at !== undefined && block) {
+                          const end = at + block.nodeSize
+                          const { from, to } = view.state.selection
+                          // Hidden code cannot hold the selection, so it moves past the block.
+                          if (
+                            (from > at && from < end) ||
+                            (to > at && to < end)
+                          )
+                            tr.setSelection(afterBlock(tr.doc, end))
+                        }
+                        view.dispatch(tr)
                       },
                       rendered: () =>
                         outcomes.get(tracked.id)?.state === 'ready',

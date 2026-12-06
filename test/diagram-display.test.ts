@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { editorViewCtx } from '@milkdown/kit/core'
+import { undoDepth } from '@milkdown/kit/prose/history'
+import { GapCursor } from '@milkdown/kit/prose/gapcursor'
 import { TextSelection } from '@milkdown/kit/prose/state'
 import { ctxOf } from './editor-access'
 import {
@@ -130,6 +132,83 @@ test('switching the view leaves the bytes, revision, selection, a pending edit a
     expect(editor.snapshot().text).toBe(text)
     expect(errors).toEqual([])
   }))
+
+test('choosing Diagram with the selection inside the block moves it after the block and changes nothing else', () =>
+  mount(async (editor, root) => {
+    const editorView = ctxOf(editor).get(editorViewCtx)
+    const start = blockStart(editor)
+    editorView.dispatch(editorView.state.tr.insertText('X', start + 1))
+    const end = start + editorView.state.doc.nodeAt(start)!.nodeSize
+    editorView.dispatch(
+      editorView.state.tr.setSelection(
+        TextSelection.create(editorView.state.doc, start + 3),
+      ),
+    )
+    const before = editor.snapshot()
+    const depth = undoDepth(editorView.state)
+    const docBefore = editorView.state.doc
+    choose(root, 'Code')
+    expect(editorView.state.selection.from).toBe(start + 3)
+    choose(root, 'Diagram')
+    expect(view(root)).toBe('diagram')
+    expect(editorView.state.selection.empty).toBe(true)
+    expect(editorView.state.selection.from).toBe(end + 1)
+    expect(editorView.state.doc.textBetween(end + 1, end + 6)).toBe('After')
+    expect(editorView.state.doc).toBe(docBefore)
+    expect(editor.snapshot()).toEqual(before)
+    expect(undoDepth(editorView.state)).toBe(depth)
+  }))
+
+test('choosing Diagram in a block at the end of the document moves the selection out of the code', () =>
+  mount(async (editor, root) => {
+    const editorView = ctxOf(editor).get(editorViewCtx)
+    editor.loadDocument({
+      ...input,
+      generation: 2,
+      text: '```mermaid\nflowchart LR\nA --> B\n```\n',
+    })
+    await settled(root)
+    const node = editorView.state.doc.nodeAt(0)!
+    const end = node.nodeSize
+    editorView.dispatch(
+      editorView.state.tr.setSelection(
+        TextSelection.create(editorView.state.doc, 3),
+      ),
+    )
+    choose(root, 'Diagram')
+    expect(view(root)).toBe('diagram')
+    const { selection } = editorView.state
+    expect(selection).toBeInstanceOf(GapCursor)
+    expect(selection.from).toBe(end)
+  }))
+
+test('a block pushed out of the memory of deleted blocks returns in the host view after undo', () =>
+  mount(
+    async (editor, root) => {
+      const editorView = ctxOf(editor).get(editorViewCtx)
+      const blocks = Array.from(
+        { length: 17 },
+        (_, index) => `\`\`\`mermaid\nflowchart LR\nA --> B${index}\n\`\`\``,
+      )
+      editor.loadDocument({
+        ...input,
+        generation: 2,
+        text: blocks.join('\n\n') + '\n\nAfter\n',
+      })
+      await settled(root)
+      expect(root.querySelectorAll('pre.inkkit-diagram-block')).toHaveLength(17)
+      const { doc } = editorView.state
+      editorView.dispatch(editorView.state.tr.delete(0, doc.content.size))
+      expect(root.querySelector('pre.inkkit-diagram-block')).toBeNull()
+      editor.undo()
+      const views = [...root.querySelectorAll('pre.inkkit-diagram-block')].map(
+        (pre) => /diagram-view-(\w+)/.exec(pre.className)![1],
+      )
+      expect(views).toEqual(Array(17).fill('diagram'))
+    },
+    {},
+    { rendering: { diagramDisplay: 'diagram' } },
+  ))
 
 test('the choice survives an edit elsewhere and an undo, and a loaded document starts again', () =>
   mount(async (editor, root) => {

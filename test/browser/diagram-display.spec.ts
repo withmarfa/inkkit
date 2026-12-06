@@ -94,6 +94,11 @@ test('in the Diagram view the code shows while the caret is inside the block, an
   await page.keyboard.press('ArrowUp')
   await page.keyboard.press('ArrowUp')
   await expect.poll(height).toBeLessThan(2)
+  await caretAfterMatch(page, 'Before')
+  await page.keyboard.press('Shift+ArrowDown')
+  await expect.poll(height).toBeGreaterThan(10)
+  await page.keyboard.press('ArrowUp')
+  await expect.poll(height).toBeLessThan(2)
   await page.getByRole('button', { name: 'Diagram display' }).click()
   await expect(
     page.getByRole('menuitemradio', { name: 'Diagram' }),
