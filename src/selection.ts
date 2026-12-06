@@ -222,7 +222,7 @@ function blockRanges(view: EditorView): Range[] {
 const rootOf = (view: EditorView) =>
   view.dom.closest<HTMLElement>('.inkkit-root')!
 
-// Paint only selected text, without WebKit filling the margins. An engine without the Custom Highlight API, or unable to style it (Firefox before 149), keeps its own selection.
+// Detects an engine that has the Custom Highlight API and can style `::highlight()`; the drawn layer paints the selection with or without it.
 const paintable = () =>
   typeof Highlight === 'function' &&
   'highlights' in CSS &&
