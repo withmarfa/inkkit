@@ -162,17 +162,20 @@ function runOffsets(
     : undefined
 }
 
-// micromark-extension-gfm-autolink-literal 2.1.0 drops trailing punctuation from a bare address only before an end: whitespace or `<`, and for a web address also `]` before `(` or `[`. An email domain takes a `.` only before a letter or digit, and must end in a letter. Glued text holding whitespace, `<` or a non-text node (read as U+FFFC) has already ended the address.
-export function continuesAddress(
-  address: string,
-  glued: string,
-  written: string,
-): boolean {
-  if (/[\s<\uFFFC]/.test(glued) || !/^[^\s<]/.test(written)) return false
-  return (
-    /^(?:https?:\/\/|www\.)/i.test(address) ||
-    (glued === '.' && /^[a-z\d]/i.test(written))
-  )
+let gluedAddresses = false
+
+export function withGluedAddresses<T>(run: () => T): T {
+  gluedAddresses = true
+  try {
+    return run()
+  } finally {
+    gluedAddresses = false
+  }
+}
+
+// micromark-extension-gfm-autolink-literal 2.1.0 ends an address at whitespace or `<`, so glued text holding either, or a non-text node (read as U+FFFC), has already ended it.
+export function widensGlued(glued: string): boolean {
+  return gluedAddresses && glued !== '' && !/[\s<\uFFFC]/.test(glued)
 }
 
 // The edit, widened to the inline syntax it touches, is written as the canonical writer writes it: kept escapes or delimiters could change how new neighbours read.
@@ -209,7 +212,6 @@ export function retainRun(
       now.breaks.has(b.length - 1 - suffix)
   )
     suffix++
-  const written = canonical.slice(now.offsets[prefix], newTo)
   const reference = /^&(?:#[xX][\da-fA-F]+|#\d+|[A-Za-z][A-Za-z\d]+);$/
   const encodedBoundary = (oldIndex: number, newIndex: number) =>
     reference.test(
@@ -266,7 +268,7 @@ export function retainRun(
       if (
         old.bare.has(start) &&
         end < prefix &&
-        continuesAddress(a.slice(start, end), a.slice(end, prefix), written)
+        widensGlued(a.slice(end, prefix))
       ) {
         prefix = start
         widened = true

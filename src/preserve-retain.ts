@@ -8,7 +8,6 @@ import {
   sameShape,
   inlineParents,
   spacer,
-  inlineText,
   lf,
   withEnding,
   numbered,
@@ -33,9 +32,9 @@ import {
 } from './preserve-list'
 import { liftedSource, retainParts } from './preserve-containers'
 import {
-  continuesAddress,
   locateChildren,
   retainRun,
+  widensGlued,
   retainText,
   retainBoundaryText,
   rewrittenAddress,
@@ -573,18 +572,11 @@ export function retainSource(
       )
     )
       prefix--
-    // An edit straight after text glued to a bare address can change how it reads, so the address joins the edit.
     else if (
       prefix > 1 &&
       before.children[prefix - 1]!.type === 'text' &&
       before.children[prefix - 2]!.type === 'link' &&
-      continuesAddress(
-        inlineText(before.children[prefix - 2]!),
-        String(before.children[prefix - 1]!.value),
-        after.children[prefix]?.position
-          ? canonical.slice(after.children[prefix]!.position!.start.offset)
-          : '',
-      ) &&
+      widensGlued(String(before.children[prefix - 1]!.value)) &&
       rewrittenAddress(
         before.type,
         before.children,
