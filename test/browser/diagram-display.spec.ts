@@ -100,18 +100,16 @@ test('in the Diagram view the code shows while the caret is inside the block, an
   ).toHaveAttribute('aria-checked', 'true')
 })
 
-test('Copy Image stays enabled in the Code view @diagrams', async ({
+test('a block that starts in the Code view still renders, so Copy Image is enabled @diagrams', async ({
   page,
   openFixture,
 }) => {
-  await openFixture('mermaid')
+  await openFixture('mermaid', '&diagramDisplay=code')
   await operation(page, 'replaceSource', { text: source })
   await expect(page.locator('.inkkit-mermaid-preview')).toHaveAttribute(
     'data-state',
     'ready',
   )
-  await page.getByRole('button', { name: 'Diagram display' }).click()
-  await page.getByRole('menuitemradio', { name: 'Code' }).click()
   await page.getByRole('button', { name: 'Diagram display' }).click()
   await expect(page.getByRole('menuitem', { name: 'Copy Image' })).toBeEnabled()
 })

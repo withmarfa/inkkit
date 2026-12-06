@@ -399,7 +399,7 @@ export interface EditorOptions<F extends DocumentFormat = TextDocumentFormat> {
     codeHighlighting?: boolean
     /** Defaults to true. */
     diagramPreview?: boolean
-    /** What each Mermaid block in a loaded document shows: `'both'` (the default), `'diagram'` or `'code'`. A person changes one block from its menu; the choice is never saved and resets when a document loads. A block the person adds shows both. Has no effect without diagram previews. Fixed at mount. */
+    /** What each Mermaid block in a loaded document shows: `'both'` (the default), `'diagram'` or `'code'`. A person changes one block from its menu; the choice is never saved and resets when a document loads. A block the person adds shows both, unless it has the source of a block removed earlier, which keeps that block's view. Has no effect without diagram previews. Fixed at mount. */
     diagramDisplay?: DiagramDisplay
     /** Draws the display menu at the upper right of each Mermaid block. Defaults to true. With `false` a block has no menu button and no extra Tab stop, its Copy button and language picker keep their place, and a person cannot change its view or copy it as an image. Has no effect without diagram previews. Fixed at mount. */
     diagramMenu?: boolean
