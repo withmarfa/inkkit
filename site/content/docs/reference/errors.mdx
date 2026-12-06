@@ -42,7 +42,7 @@ function save(): string | undefined {
 - **A synchronous call throws; an asynchronous one rejects.** The call changed nothing, and the editor stays usable unless the code is `destroyed`. Only `internal` differs: the call may have partly applied, so take a fresh snapshot before you trust the editor's state.
 - **`events.error` receives failures no call is waiting for,** such as an edit the person makes, a file that won't resolve or a step `destroy()` couldn't finish. `destroy()` never rejects. A failure a call reports doesn't also go to `events.error`.
 - **`refused` holds the text a refused edit would have added.** A `hidden-text` error carries it whenever the edit inserted text, so a host can give back what a person typed, pasted or dropped instead of losing it. Typing, composition and a call such as `insertText` give plain `text`. A paste or drop gives the clipboard's plain `text`, and `markdown` when the paste had Markdown. A refusal that inserted nothing, such as a deletion, has no `refused`. A drag that moves text already in the document has none either, because applying it again would duplicate that text.
-- **An exception in your own event handler stays yours.** InkKit passes it to `reportError()` and carries on. Only the `clipboard` handler differs: its failure arrives as `clipboard-unavailable`.
+- **An exception in your own event handler stays yours.** InkKit passes it to `reportError()` and carries on. Only the `clipboard` and `copyImage` handlers differ: their failure arrives as `clipboard-unavailable`.
 - **Output that loses something isn't an error.** `clipboardSnapshot` and `printableSnapshot` report it in their own `error` and `warnings` fields.
 
 ## Error codes
@@ -61,8 +61,8 @@ function save(): string | undefined {
 | `preservation` | The edit, load, conversion or snapshot can't be saved as shown. | Don't retry. After a failed snapshot, don't save. See [Refused edits](/reference/markdown#refused-edits). |
 | `image-unavailable` | An image couldn't be imported or exported through the `images` adapter, or a print needs one and there is none. A cut removes nothing. | Fix or add the adapter, then retry. |
 | `image-unsupported` | A paste or drop held an image and there is no `images` adapter. | Tell the person, or add an adapter. |
-| `diagram-unavailable` | A Mermaid diagram couldn't be previewed, printed or copied. Its source is kept, and a cut removes nothing. | Under a Content Security Policy, allow `blob:` images. Otherwise, nothing. |
+| `diagram-unavailable` | A Mermaid diagram couldn't be previewed, printed, copied or turned into an image. Its source is kept, and a cut removes nothing. | Under a Content Security Policy, allow `blob:` images. Otherwise, nothing. |
 | `file-unavailable` | A file or wiki link couldn't be resolved, shown or opened. | Fix the adapter's answer. |
-| `clipboard-unavailable` | Images or diagrams were copied with no `clipboard` handler, or it failed. A cut removes nothing. | Add a `clipboard` handler. |
+| `clipboard-unavailable` | Images or diagrams were copied with no `clipboard` handler, or the `clipboard` or `copyImage` handler failed. A cut removes nothing. | Add a `clipboard` handler, or fix the one that failed. |
 | `slash-command-failed` | Your slash command's `action` threw. | Fix the action. |
 | `internal` | A defect in InkKit, or a part of it that failed to load, such as the front matter reader. | Keep the document open and [report it](https://github.com/withmarfa/inkkit/issues). |

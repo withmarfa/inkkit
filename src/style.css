@@ -2120,6 +2120,176 @@
     var(--inkkit-focus-color, var(--_inkkit-accent));
   outline-offset: var(--inkkit-focus-offset, -2px);
 }
+.inkkit-root .inkkit-diagram-controls {
+  position: absolute;
+  top: 4px;
+  right: 6px;
+  z-index: 2;
+  user-select: none;
+}
+.inkkit-root .inkkit-diagram-controls:has([aria-expanded='true']) {
+  z-index: 50;
+}
+.inkkit-root .inkkit-diagram-display {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  box-sizing: border-box;
+  height: 22px;
+  padding: 0 5px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--_inkkit-muted);
+  cursor: pointer;
+}
+.inkkit-root .inkkit-diagram-display svg,
+.inkkit-root .inkkit-diagram-menu svg {
+  flex-shrink: 0;
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.inkkit-root .inkkit-diagram-display .inkkit-diagram-chevron {
+  width: 10px;
+  height: 10px;
+}
+.inkkit-root .inkkit-diagram-display:hover,
+.inkkit-root .inkkit-diagram-display[aria-expanded='true'] {
+  background: color-mix(in srgb, CanvasText 10%, transparent);
+  color: var(--_inkkit-text);
+}
+.inkkit-root .inkkit-diagram-display:focus-visible {
+  outline: var(--inkkit-focus-width, 2px) solid
+    var(--inkkit-focus-color, var(--_inkkit-accent));
+  outline-offset: var(--inkkit-focus-offset, 1px);
+}
+.inkkit-root .ProseMirror pre.inkkit-diagram-block .inkkit-copy,
+.inkkit-root
+  pre.inkkit-diagram-block:not(:has(.inkkit-copy))
+  .inkkit-code-controls {
+  right: 46px;
+}
+.inkkit-root .inkkit-diagram-block .inkkit-code-controls {
+  right: 70px;
+}
+.inkkit-root .inkkit-diagram-menu {
+  font:
+    calc(var(--_inkkit-font-size) * 0.8)/1.4 -apple-system,
+    system-ui,
+    sans-serif;
+}
+.inkkit-root .inkkit-diagram-menu .inkkit-code-language-list {
+  padding: 4px;
+}
+.inkkit-root .inkkit-diagram-menu .inkkit-code-language-list button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px 5px 6px;
+}
+.inkkit-root .inkkit-diagram-menu .inkkit-diagram-check {
+  visibility: hidden;
+}
+.inkkit-root
+  .inkkit-diagram-menu
+  button[aria-checked='true']
+  .inkkit-diagram-check {
+  visibility: visible;
+}
+.inkkit-root .inkkit-diagram-menu button[aria-checked='true'] {
+  background: color-mix(in srgb, CanvasText 8%, transparent);
+}
+.inkkit-root .inkkit-diagram-menu button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.inkkit-root .inkkit-diagram-separator {
+  flex-shrink: 0;
+  height: 1px;
+  margin: 4px 2px;
+  background: color-mix(in srgb, CanvasText 10%, transparent);
+}
+
+.inkkit-root
+  .ProseMirror
+  pre.inkkit-diagram-view-diagram:not(
+    :has(+ .inkkit-mermaid-preview[data-state='error'])
+  ) {
+  z-index: 1;
+  overflow: visible;
+  padding: 0;
+  margin: 0;
+  background: none;
+}
+.inkkit-root
+  .ProseMirror
+  pre.inkkit-diagram-view-diagram:not(
+    :has(+ .inkkit-mermaid-preview[data-state='error'])
+  )
+  > code {
+  height: 0;
+  overflow: hidden;
+}
+.inkkit-root
+  .ProseMirror
+  pre.inkkit-diagram-view-diagram:not(
+    :has(+ .inkkit-mermaid-preview[data-state='error'])
+  )
+  .inkkit-code-controls,
+.inkkit-root
+  .ProseMirror
+  pre.inkkit-diagram-view-diagram:not(
+    :has(+ .inkkit-mermaid-preview[data-state='error'])
+  )
+  .inkkit-copy {
+  display: none;
+}
+.inkkit-root
+  .ProseMirror
+  pre.inkkit-diagram-view-diagram:not(
+    :has(+ .inkkit-mermaid-preview[data-state='error'])
+  )
+  + .inkkit-mermaid-preview {
+  display: flex;
+  justify-content: center;
+  padding-top: 28px;
+  background: none;
+}
+.inkkit-root
+  .ProseMirror
+  pre.inkkit-diagram-view-diagram:not(
+    :has(+ .inkkit-mermaid-preview[data-state='error'])
+  )
+  + .inkkit-mermaid-preview
+  svg {
+  margin-inline: auto;
+}
+/* The preview stays laid out, at no height, so the diagram still renders and Copy Image works. */
+.inkkit-root
+  .ProseMirror
+  pre.inkkit-diagram-view-code
+  + .inkkit-mermaid-preview {
+  height: 0;
+  padding: 0;
+  margin: 0;
+  overflow: hidden;
+  visibility: hidden;
+}
+@media (forced-colors: active) {
+  .inkkit-root .inkkit-diagram-display {
+    color: ButtonText;
+  }
+}
+@media print {
+  .inkkit-root .inkkit-diagram-controls {
+    display: none !important;
+  }
+}
 @media (forced-colors: active) {
   .inkkit-root .inkkit-code-language-menu input {
     border-color: ButtonBorder;

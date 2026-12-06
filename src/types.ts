@@ -592,6 +592,18 @@ export interface EditorLabels {
   imageFallbackName?: string
   /** Copied text for an image that cannot be exported, and the text a pasted image that cannot be imported leaves in the document. `{alt}` is the image's alt text. */
   imageUnavailable?: string
+  /** Accessible name of the button that opens a diagram's display menu, and of the menu. */
+  diagramMenu?: string
+  /** Menu item that shows only the diagram. */
+  diagramViewDiagram?: string
+  /** Menu item that shows the code and the diagram. */
+  diagramViewBoth?: string
+  /** Menu item that shows only the code. */
+  diagramViewCode?: string
+  /** Menu item that copies the diagram as a PNG. */
+  diagramCopyImage?: string
+  /** Menu item that copies the diagram's source. */
+  diagramCopyCode?: string
   /** Alt text of a copied diagram image. `{source}` is the diagram source. */
   diagramImageAlt?: string
   /** Alt text of a printed diagram image. */
@@ -617,6 +629,8 @@ export interface EditorLabels {
   /** Kind name for any other file in `fileDescription`. */
   fileKindFile?: string
 }
+/** What a Mermaid block shows: its code, its diagram, or both. */
+export type DiagramDisplay = 'both' | 'diagram' | 'code'
 /** An outline entry. Pass it back to `navigateHeading`; it goes stale when the document changes. */
 export interface Heading extends Readonly<DocumentVersion> {
   /** Opaque. It belongs to the loaded document and editing mode. */

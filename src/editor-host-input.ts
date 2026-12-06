@@ -17,6 +17,8 @@ import {
   type FileAdapter,
   type WikiLinkAdapter,
   type CapturedImage,
+  type DiagramDisplay,
+  type PortableImage,
   type ClipboardInput,
   type ClipboardOutput,
   type ClipboardScope,
@@ -39,6 +41,12 @@ import {
   optionalRecord,
   optionalString,
 } from './errors'
+
+const diagramDisplays = [
+  'both',
+  'diagram',
+  'code',
+] as const satisfies readonly DiagramDisplay[]
 
 /** An inline format that `CaretState` can report. */
 export type Mark =
@@ -391,6 +399,10 @@ export interface EditorOptions<F extends DocumentFormat = TextDocumentFormat> {
     codeHighlighting?: boolean
     /** Defaults to true. */
     diagramPreview?: boolean
+    /** What each Mermaid block in a loaded document shows: `'both'` (the default), `'diagram'` or `'code'`. A person changes one block from its menu; the choice is never saved and resets when a document loads. A block the person adds shows both, unless it has the source of a block removed earlier, which keeps that block's view. Has no effect without diagram previews. Fixed at mount. */
+    diagramDisplay?: DiagramDisplay
+    /** Draws the display menu at the upper right of each Mermaid block. Defaults to true. With `false` a block has no menu button and no extra Tab stop, its Copy button and language picker keep their place, and a person cannot change its view or copy it as an image. Has no effect without diagram previews. Fixed at mount. */
+    diagramMenu?: boolean
     /** Draws the caret at text height in formatted mode, where a fine pointer is the primary
      *  input. Defaults to true. */
     drawnSelection?: boolean
@@ -453,6 +465,8 @@ export function editorOptions(value: unknown): EditorOptions {
   const rendering = optionalRecord(options.rendering, 'options.rendering', [
     'codeHighlighting',
     'diagramPreview',
+    'diagramDisplay',
+    'diagramMenu',
     'drawnSelection',
   ])
   optionalBoolean(
@@ -460,6 +474,13 @@ export function editorOptions(value: unknown): EditorOptions {
     'options.rendering.codeHighlighting',
   )
   optionalBoolean(rendering?.diagramPreview, 'options.rendering.diagramPreview')
+  optionalBoolean(rendering?.diagramMenu, 'options.rendering.diagramMenu')
+  if (!isOmitted(rendering?.diagramDisplay))
+    expectOneOf(
+      rendering?.diagramDisplay,
+      diagramDisplays,
+      'options.rendering.diagramDisplay',
+    )
   optionalBoolean(rendering?.drawnSelection, 'options.rendering.drawnSelection')
   const labels = optionalRecord(
     options.labels,
@@ -531,8 +552,10 @@ export interface EditorEvents<F extends DocumentFormat = TextDocumentFormat> {
   /** The person asked for the context menu on a link. InkKit selects the link, then calls this with the link and
    *  the pointer position. Without it, the web view's own menu shows. */
   linkMenu?(link: LinkMenuTarget, point: ClientPoint): void
-  /** The Copy button on a code block was clicked. Without this handler, no button is drawn. */
+  /** The person clicked Copy on a code block or chose Copy Code on a diagram. Without this handler, neither is drawn. */
   copy?(text: string): void
+  /** The person chose Copy Image on a diagram. Write `image`, a PNG, to the system clipboard, then resolve; a throw or rejection reaches `error` as `clipboard-unavailable`. Without this handler, the menu has no Copy Image. */
+  copyImage?(image: PortableImage): void | Promise<void>
   /** A failure that no call is waiting for, such as one in an edit the person made, or a step of
    *  `destroy` that failed. */
   error?(error: InkKitError): void
@@ -547,6 +570,7 @@ export const optionalEvents = [
   'openLink',
   'linkMenu',
   'copy',
+  'copyImage',
   'error',
   'clipboard',
 ] as const
@@ -562,7 +586,7 @@ export const everyEvent: [
   : never = true
 void everyEvent
 
-/** Wraps handlers so a throw goes to `reportError` and never stops InkKit; `clipboard` stays unwrapped because its failure is `clipboard-unavailable`. */
+/** Wraps handlers so a throw goes to `reportError` and never stops InkKit; `clipboard` and `copyImage` stay unwrapped because their failure is `clipboard-unavailable`. */
 export function hostEvents(value: unknown): EditorEvents {
   const events = expectRecord(value, 'events', editorEvents)
   for (const name of editorEvents) {
@@ -576,7 +600,12 @@ export function hostEvents(value: unknown): EditorEvents {
   return new Proxy(events, {
     get(target, name) {
       const handler: unknown = Reflect.get(target, name)
-      if (name === 'clipboard' || typeof handler !== 'function') return handler
+      if (
+        name === 'clipboard' ||
+        name === 'copyImage' ||
+        typeof handler !== 'function'
+      )
+        return handler
       return (...args: unknown[]) => {
         try {
           return handler.apply(target, args)

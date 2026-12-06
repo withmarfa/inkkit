@@ -1,12 +1,25 @@
+import { isHistoryTransaction } from '@milkdown/kit/prose/history'
 import { sourceReplacement } from './comments'
 import { editorLabels } from './labels'
 import type { Node as ProseNode } from '@milkdown/kit/prose/model'
-import { Plugin, PluginKey } from '@milkdown/kit/prose/state'
+import { GapCursor } from '@milkdown/kit/prose/gapcursor'
+import {
+  Plugin,
+  PluginKey,
+  Selection,
+  TextSelection,
+} from '@milkdown/kit/prose/state'
 import type { EditorView } from '@milkdown/kit/prose/view'
 import { Decoration, DecorationSet } from '@milkdown/kit/prose/view'
 import { $prose } from '@milkdown/kit/utils'
-import { InkKitError, type PortableImage } from './types'
-import { themedDiagram, type DiagramTheme } from './diagram-theme'
+import { InkKitError, type DiagramDisplay, type PortableImage } from './types'
+import {
+  captureDiagramTheme,
+  themedDiagram,
+  type DiagramTheme,
+} from './diagram-theme'
+import { diagramMenu } from './diagram-menu'
+import type { SafeRect } from './menu-placement'
 
 export function isMermaid(node: ProseNode): boolean {
   return node.type.name === 'code_block' && node.attrs.language === 'mermaid'
@@ -180,6 +193,31 @@ interface TrackedBlock {
   id: number
   pos: number
   fromLoad: boolean
+  display: DiagramDisplay
+}
+
+interface DiagramState {
+  blocks: TrackedBlock[]
+  // Blocks that left the document, newest first, so a block that comes back with the same source keeps its id and choice.
+  dropped: { block: TrackedBlock; source: string }[]
+}
+
+const droppedLimit = 16
+
+function afterBlock(doc: ProseNode, end: number): Selection {
+  const $end = doc.resolve(end)
+  const next = Selection.findFrom($end, 1, true)
+  if (next instanceof TextSelection) return next
+  return new GapCursor($end)
+}
+
+export interface DiagramDisplayHost {
+  initial: DiagramDisplay
+  menu: boolean
+  root: HTMLElement
+  visibleRect: () => SafeRect
+  copyText?: (text: string) => void
+  copyImage?: (image: PortableImage) => void | Promise<void>
 }
 
 interface Outcome {
@@ -208,9 +246,10 @@ function mermaidPositions(doc: ProseNode): number[] {
 export function mermaidPreview(
   store: DiagramStore,
   onError: (error: InkKitError) => void,
+  display: DiagramDisplayHost,
 ) {
   return $prose((ctx) => {
-    const blocksKey = new PluginKey<TrackedBlock[]>('mermaidPreview')
+    const blocksKey = new PluginKey<DiagramState>('mermaidPreview')
     const jobs = new Set<PreviewJob>()
     const entries = new Map<number, BlockEntry>()
     const outcomes = new Map<number, Outcome>()
@@ -243,7 +282,7 @@ export function mermaidPreview(
       announceTimer = setTimeout(announce, announceDelay)
     }
     const sync = (view: EditorView) => {
-      const blocks = blocksKey.getState(view.state) ?? []
+      const blocks = blocksKey.getState(view.state)?.blocks ?? []
       const live = new Set<number>()
       for (const block of blocks) {
         live.add(block.id)
@@ -282,6 +321,42 @@ export function mermaidPreview(
     }
     let timer: ReturnType<typeof setTimeout> | undefined
     let stopped = false
+    const copyImage = async (source: string) => {
+      let image: PortableImage
+      try {
+        image = await diagramImage(
+          source,
+          store,
+          display.root,
+          captureDiagramTheme(display.root),
+        )
+      } catch (error) {
+        if (!stopped)
+          onError(
+            new InkKitError(
+              'diagram-unavailable',
+              error instanceof Error
+                ? error.message
+                : 'The diagram could not be exported.',
+              { cause: error },
+            ),
+          )
+        return
+      }
+      if (stopped) return
+      try {
+        await display.copyImage?.(image)
+      } catch (error) {
+        if (!stopped)
+          onError(
+            new InkKitError(
+              'clipboard-unavailable',
+              'The host could not write the diagram image to the clipboard',
+              { cause: error },
+            ),
+          )
+      }
+    }
     let viewGeneration = 0
     const schedule = () => {
       if (!stopped && timer === undefined) timer = setTimeout(run, 0)
@@ -355,21 +430,33 @@ export function mermaidPreview(
             }
             schedule()
           })
-    return new Plugin<TrackedBlock[]>({
+    return new Plugin<DiagramState>({
       key: blocksKey,
       state: {
         // A state made for a loaded document starts with no changed blocks; a block that appears through a transaction is the user's.
-        init: (_config, state) =>
-          mermaidPositions(state.doc).map((pos) => ({
+        init: (_config, state) => ({
+          blocks: mermaidPositions(state.doc).map((pos) => ({
             id: ++blockCount,
             pos,
             fromLoad: true,
+            display: display.initial,
           })),
-        apply(tr, blocks, previous, state) {
-          if (!tr.docChanged) return blocks
+          dropped: [],
+        }),
+        apply(tr, tracked, previous, state) {
+          const choice = tr.getMeta(blocksKey) as
+            { id: number; display: DiagramDisplay } | undefined
+          const blocks = choice
+            ? tracked.blocks.map((block) =>
+                block.id === choice.id
+                  ? { ...block, display: choice.display }
+                  : block,
+              )
+            : tracked.blocks
+          if (!tr.docChanged) return choice ? { ...tracked, blocks } : tracked
           const kept: TrackedBlock[] = []
           const claimed = new Set<number>()
-          const dropped: { block: TrackedBlock; source: string }[] = []
+          const dropped: DiagramState['dropped'] = []
           for (const block of blocks) {
             const mapped = tr.mapping.mapResult(block.pos, 1)
             const node = mapped.deleted ? null : state.doc.nodeAt(mapped.pos)
@@ -385,19 +472,35 @@ export function mermaidPreview(
           }
           // A source replacement is the host's or a source-mode edit, not an edit of the diagram in formatted mode.
           const fromLoad = tr.getMeta(sourceReplacement) === true
+          const earlier = fromLoad ? [] : [...tracked.dropped]
           for (const pos of mermaidPositions(state.doc)) {
             if (claimed.has(pos)) continue
             // A block rebuilt with the same source keeps its id, because its preview widget, keyed by source, is reused.
             const source = state.doc.nodeAt(pos)?.textContent
-            const match = dropped.findIndex((item) => item.source === source)
-            const [same] = match < 0 ? [] : dropped.splice(match, 1)
+            const taken =
+              dropped.findIndex((item) => item.source === source) >= 0
+                ? dropped
+                : earlier
+            const match = taken.findIndex((item) => item.source === source)
+            const [same] = match < 0 ? [] : taken.splice(match, 1)
             kept.push(
               same
                 ? { ...same.block, pos }
-                : { id: ++blockCount, pos, fromLoad },
+                : {
+                    id: ++blockCount,
+                    pos,
+                    fromLoad,
+                    display:
+                      fromLoad || isHistoryTransaction(tr)
+                        ? display.initial
+                        : 'both',
+                  },
             )
           }
-          return kept.sort((a, b) => a.pos - b.pos)
+          return {
+            blocks: kept.sort((a, b) => a.pos - b.pos),
+            dropped: [...dropped, ...earlier].slice(0, droppedLimit),
+          }
         },
       },
       view: (view) => {
@@ -410,7 +513,14 @@ export function mermaidPreview(
         schedule()
         return {
           update(view, previous) {
-            if (view.state.doc !== previous.doc) store.reconcile(view.state.doc)
+            if (view.state.doc !== previous.doc) {
+              store.reconcile(view.state.doc)
+              view.dom.parentElement
+                ?.querySelectorAll<HTMLElement & { cleanup?: () => void }>(
+                  '.inkkit-diagram-controls',
+                )
+                .forEach((element) => element.cleanup?.())
+            }
             sync(view)
             schedule()
           },
@@ -440,11 +550,102 @@ export function mermaidPreview(
       props: {
         decorations(state) {
           const widgets: Decoration[] = []
-          const blocks = blocksKey.getState(state) ?? []
+          const blocks = blocksKey.getState(state)?.blocks ?? []
+          const { from, to } = state.selection
           state.doc.descendants((node, pos) => {
             if (!isMermaid(node)) return true
             const source = node.textContent
-            const blockId = blocks.find((block) => block.pos === pos)?.id
+            const tracked = blocks.find((block) => block.pos === pos)
+            const blockId = tracked?.id
+            if (tracked) {
+              // Hidden code must not hold the caret, so it shows while the selection is inside it.
+              const end = pos + node.nodeSize
+              const shown =
+                tracked.display === 'diagram' &&
+                ((from > pos && from < end) || (to > pos && to < end))
+                  ? 'both'
+                  : tracked.display
+              widgets.push(
+                Decoration.node(pos, pos + node.nodeSize, {
+                  class: `${display.menu ? 'inkkit-diagram-block ' : ''}inkkit-diagram-view-${shown}`,
+                }),
+              )
+            }
+            if (tracked && display.menu)
+              widgets.push(
+                Decoration.widget(
+                  pos + 1,
+                  (view, getPos) =>
+                    diagramMenu({
+                      labels: editorLabels(ctx),
+                      visibleRect: display.visibleRect,
+                      current: () =>
+                        blocksKey
+                          .getState(view.state)
+                          ?.blocks.find((block) => block.id === tracked.id)
+                          ?.display ?? display.initial,
+                      choose: (choice) => {
+                        if (view.composing) return
+                        const tr = view.state.tr
+                          .setMeta(blocksKey, {
+                            id: tracked.id,
+                            display: choice,
+                          })
+                          .setMeta('addToHistory', false)
+                        const at = blocksKey
+                          .getState(view.state)
+                          ?.blocks.find((block) => block.id === tracked.id)?.pos
+                        const block =
+                          at === undefined ? null : view.state.doc.nodeAt(at)
+                        if (choice === 'diagram' && at !== undefined && block) {
+                          const end = at + block.nodeSize
+                          const { from, to } = view.state.selection
+                          // Hidden code cannot hold the selection, so it moves past the block.
+                          if (
+                            (from > at && from < end) ||
+                            (to > at && to < end)
+                          )
+                            tr.setSelection(afterBlock(tr.doc, end))
+                        }
+                        view.dispatch(tr)
+                      },
+                      rendered: () =>
+                        outcomes.get(tracked.id)?.state === 'ready',
+                      copyImage: display.copyImage
+                        ? () => {
+                            const at = getPos()
+                            const current =
+                              at == null
+                                ? undefined
+                                : view.state.doc.nodeAt(at - 1)
+                            if (current && isMermaid(current))
+                              void copyImage(current.textContent)
+                          }
+                        : undefined,
+                      copyCode: display.copyText
+                        ? () => {
+                            const at = getPos()
+                            display.copyText?.(
+                              at == null
+                                ? ''
+                                : (view.state.doc.nodeAt(at - 1)?.textContent ??
+                                    ''),
+                            )
+                          }
+                        : undefined,
+                    }),
+                  {
+                    side: -1,
+                    key: `mermaid-menu:${tracked.id}`,
+                    ignoreSelection: true,
+                    stopEvent: () => true,
+                    destroy: (dom) =>
+                      (
+                        dom as HTMLElement & { cleanup?: () => void }
+                      ).cleanup?.(),
+                  },
+                ),
+              )
             widgets.push(
               Decoration.widget(
                 pos + node.nodeSize,

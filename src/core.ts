@@ -18,7 +18,7 @@ export type {
   Keymap,
 } from './editor-host-input'
 export { InkKitError } from './types'
-export type { RefusedInput } from './types'
+export type { DiagramDisplay, RefusedInput } from './types'
 export { normalizeLinkAddress, canOpenLink } from './link-address'
 export type {
   DocumentFormat,
