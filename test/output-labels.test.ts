@@ -407,11 +407,10 @@ test('each diagram block has its own live region, empty before the first error, 
     const view = viewOf(editor)
     const [first, second] = created as [HTMLElement, HTMLElement]
     const untouched = writes(second)
-    for (const character of 'abc') {
+    for (let typed = 0; typed < 3; typed++) {
       typeInBlock(view, 0)
       await vi.advanceTimersByTimeAsync(100)
       expect(first.textContent).toBe('')
-      void character
     }
     await vi.advanceTimersByTimeAsync(1000)
     expect(regionsOf(root)).toEqual(created)
