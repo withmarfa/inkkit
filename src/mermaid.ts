@@ -190,7 +190,6 @@ interface TrackedBlock {
 }
 
 export interface DiagramDisplayHost {
-  /** The view of a block that comes with a loaded document. */
   initial: DiagramDisplay
   root: HTMLElement
   visibleRect: () => SafeRect

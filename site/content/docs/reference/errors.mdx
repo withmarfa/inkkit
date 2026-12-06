@@ -63,6 +63,6 @@ function save(): string | undefined {
 | `image-unsupported` | A paste or drop held an image and there is no `images` adapter. | Tell the person, or add an adapter. |
 | `diagram-unavailable` | A Mermaid diagram couldn't be previewed, printed, copied or turned into an image. Its source is kept, and a cut removes nothing. | Under a Content Security Policy, allow `blob:` images. Otherwise, nothing. |
 | `file-unavailable` | A file or wiki link couldn't be resolved, shown or opened. | Fix the adapter's answer. |
-| `clipboard-unavailable` | Images or diagrams were copied with no `clipboard` handler, or it failed, or the `copyImage` handler failed. A cut removes nothing. | Add a `clipboard` handler. |
+| `clipboard-unavailable` | Images or diagrams were copied with no `clipboard` handler, or the `clipboard` or `copyImage` handler failed. A cut removes nothing. | Add a `clipboard` handler, or fix the one that failed. |
 | `slash-command-failed` | Your slash command's `action` threw. | Fix the action. |
 | `internal` | A defect in InkKit, or a part of it that failed to load, such as the front matter reader. | Keep the document open and [report it](https://github.com/withmarfa/inkkit/issues). |

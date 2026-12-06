@@ -7,7 +7,6 @@ export interface DiagramMenuOptions {
   visibleRect: () => SafeRect
   current: () => DiagramDisplay
   choose: (display: DiagramDisplay) => void
-  /** Whether the diagram has rendered, now. */
   rendered: () => boolean
   copyImage?: () => void
   copyCode?: () => void

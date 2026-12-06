@@ -399,7 +399,7 @@ export interface EditorOptions<F extends DocumentFormat = TextDocumentFormat> {
     codeHighlighting?: boolean
     /** Defaults to true. */
     diagramPreview?: boolean
-    /** What each Mermaid block shows at first: `'both'` (the default) shows the code and the diagram, `'diagram'` shows only the diagram, the compact presentation, and `'code'` shows only the code. A person changes one block's view from its menu; the choice is kept for the session and never touches the Markdown. A block the person adds shows both. Has no effect when `diagramPreview` is false. Fixed at mount. */
+    /** What each Mermaid block in a loaded document shows: `'both'` (the default), `'diagram'` or `'code'`. A person changes one block from its menu; the choice is never saved and resets when a document loads. A block the person adds shows both. Has no effect without diagram previews. Fixed at mount. */
     diagramDisplay?: DiagramDisplay
     /** Draws the caret at text height in formatted mode, where a fine pointer is the primary
      *  input. Defaults to true. */
@@ -548,7 +548,7 @@ export interface EditorEvents<F extends DocumentFormat = TextDocumentFormat> {
   /** The person asked for the context menu on a link. InkKit selects the link, then calls this with the link and
    *  the pointer position. Without it, the web view's own menu shows. */
   linkMenu?(link: LinkMenuTarget, point: ClientPoint): void
-  /** The Copy button on a code block was clicked. Without this handler, no button is drawn. */
+  /** The person clicked Copy on a code block or chose Copy Code on a diagram. Without this handler, neither is drawn. */
   copy?(text: string): void
   /** The person chose Copy Image on a diagram. Write `image`, a PNG, to the system clipboard, then resolve; a throw or rejection reaches `error` as `clipboard-unavailable`. Without this handler, the menu has no Copy Image. */
   copyImage?(image: PortableImage): void | Promise<void>

@@ -5,7 +5,6 @@ export interface SafeRect {
   bottom: number
 }
 
-/** Places a fixed menu under the button, or above it when there is more room, inside the visible part of the editor. */
 export function placeMenu(
   popup: HTMLElement,
   button: HTMLElement,

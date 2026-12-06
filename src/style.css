@@ -2215,7 +2215,6 @@
   background: color-mix(in srgb, CanvasText 10%, transparent);
 }
 
-/* Diagram view: only the picture shows, with no panel behind it. A diagram that has failed shows its code again. */
 .inkkit-root
   .ProseMirror
   pre.inkkit-diagram-view-diagram:not(
