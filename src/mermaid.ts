@@ -1,6 +1,7 @@
 import { editorLabels } from './labels'
 import type { Node as ProseNode } from '@milkdown/kit/prose/model'
 import { Plugin, PluginKey } from '@milkdown/kit/prose/state'
+import type { EditorView } from '@milkdown/kit/prose/view'
 import { Decoration, DecorationSet } from '@milkdown/kit/prose/view'
 import { $prose } from '@milkdown/kit/utils'
 import { InkKitError, type PortableImage } from './types'
@@ -154,6 +155,7 @@ export async function diagramImage(
 
 const announceDelay = 600
 let regionCount = 0
+let blockCount = 0
 
 // A parser diagnostic can end with lines of dashes and a caret that point at the fault; read aloud they are noise.
 function readableDiagnostic(message: string): string {
@@ -167,9 +169,39 @@ function readableDiagnostic(message: string): string {
 interface PreviewJob {
   element: HTMLElement
   source: string
+  blockId: number | undefined
   visible: boolean
   active: boolean
   running: boolean
+}
+
+interface TrackedBlock {
+  id: number
+  pos: number
+  fromLoad: boolean
+}
+
+interface Outcome {
+  state: 'pending' | 'ready' | 'error'
+}
+
+// One live region per diagram block; the diagnostic sits outside it so the region speaks only the short label.
+interface BlockEntry {
+  region: HTMLElement
+  detail: HTMLElement
+  source: string
+  dirty: boolean
+  announced: 'error' | 'rendered' | undefined
+}
+
+function mermaidPositions(doc: ProseNode): number[] {
+  const positions: number[] = []
+  doc.descendants((node, pos) => {
+    if (!isMermaid(node)) return true
+    positions.push(pos)
+    return false
+  })
+  return positions
 }
 
 export function mermaidPreview(
@@ -177,50 +209,75 @@ export function mermaidPreview(
   onError: (error: InkKitError) => void,
 ) {
   return $prose((ctx) => {
+    const blocksKey = new PluginKey<TrackedBlock[]>('mermaidPreview')
     const jobs = new Set<PreviewJob>()
-    const diagnostics = new WeakMap<HTMLElement, string>()
-    const regions: HTMLElement[] = []
+    const entries = new Map<number, BlockEntry>()
+    const outcomes = new Map<number, Outcome>()
     let announceTimer: ReturnType<typeof setTimeout> | undefined
     let host: HTMLElement | null | undefined
-    // Previews are replaced on every edit, so announcements wait for a pause in activity and then follow the previews that remain.
     const announce = () => {
       announceTimer = undefined
-      const parent = host
-      if (!parent || stopped) return
-      const previews = [
-        ...parent.querySelectorAll<HTMLElement>('.inkkit-mermaid-preview'),
-      ]
-      while (regions.length > previews.length) regions.pop()!.remove()
-      previews.forEach((preview, index) => {
-        let region = regions[index]
-        if (!region) {
-          region = document.createElement('div')
+      if (stopped) return
+      const labels = editorLabels(ctx)
+      for (const [id, entry] of entries) {
+        const outcome = outcomes.get(id)
+        if (!entry.dirty || !outcome || outcome.state === 'pending') continue
+        entry.dirty = false
+        let text: string | undefined
+        if (outcome.state === 'error') {
+          entry.announced = 'error'
+          text = labels.diagramErrorAnnouncement
+        } else if (entry.announced === 'error') {
+          entry.announced = 'rendered'
+          text = labels.diagramRendered
+        }
+        if (text !== undefined && entry.region.textContent !== text)
+          entry.region.textContent = text
+      }
+    }
+    // Previews are replaced on every edit, so announcements wait for a pause in activity.
+    const settle = () => {
+      if (stopped) return
+      if (announceTimer !== undefined) clearTimeout(announceTimer)
+      announceTimer = setTimeout(announce, announceDelay)
+    }
+    const sync = (view: EditorView) => {
+      const blocks = blocksKey.getState(view.state) ?? []
+      const live = new Set<number>()
+      for (const block of blocks) {
+        live.add(block.id)
+        const source = view.state.doc.nodeAt(block.pos)?.textContent ?? ''
+        let entry = entries.get(block.id)
+        if (!entry) {
+          const region = document.createElement('div')
           region.className = 'inkkit-diagram-status'
           region.setAttribute('role', 'status')
           region.setAttribute('aria-live', 'polite')
-          const detail = document.createElement('span')
-          detail.id = `inkkit-diagram-status-${++regionCount}`
-          region.append(document.createElement('span'), detail)
-          parent.append(region)
-          regions[index] = region
+          const detail = document.createElement('div')
+          detail.className = 'inkkit-diagram-detail'
+          detail.id = `inkkit-diagram-detail-${++regionCount}`
+          entry = {
+            region,
+            detail,
+            source,
+            dirty: !block.fromLoad && view.editable,
+            announced: undefined,
+          }
+          entries.set(block.id, entry)
+        } else if (entry.source !== source) {
+          entry.source = source
+          if (view.editable) entry.dirty = true
         }
-        const [label, detail] = region.children as unknown as HTMLElement[]
-        if (preview.dataset.state === 'error') {
-          label!.textContent = editorLabels(ctx).diagramErrorAnnouncement
-          detail!.textContent = readableDiagnostic(
-            diagnostics.get(preview) ?? '',
-          )
-          region.setAttribute('aria-describedby', detail!.id)
-        } else if (preview.dataset.state === 'ready') {
-          label!.textContent = ''
-          detail!.textContent = ''
-          region.removeAttribute('aria-describedby')
+        if (host && !entry.region.isConnected)
+          host.append(entry.region, entry.detail)
+      }
+      for (const [id, entry] of entries)
+        if (!live.has(id)) {
+          entry.region.remove()
+          entry.detail.remove()
+          entries.delete(id)
+          outcomes.delete(id)
         }
-      })
-    }
-    const settle = () => {
-      if (announceTimer !== undefined) clearTimeout(announceTimer)
-      announceTimer = setTimeout(announce, announceDelay)
     }
     let timer: ReturnType<typeof setTimeout> | undefined
     let stopped = false
@@ -241,6 +298,11 @@ export function mermaidPreview(
       )
       if (!job) return
       job.running = true
+      const entry = () =>
+        job.blockId === undefined ? undefined : entries.get(job.blockId)
+      const record = (state: Outcome['state']) => {
+        if (job.blockId !== undefined) outcomes.set(job.blockId, { state })
+      }
       void store
         .render(job.source)
         .then(
@@ -248,6 +310,10 @@ export function mermaidPreview(
             if (!job.active || stopped) return
             job.element.innerHTML = themedDiagram(svg)
             job.element.dataset.state = 'ready'
+            job.element.removeAttribute('aria-describedby')
+            const current = entry()
+            if (current) current.detail.textContent = ''
+            record('ready')
             settle()
           },
           (error: unknown) => {
@@ -256,9 +322,14 @@ export function mermaidPreview(
               error instanceof Error
                 ? error.message
                 : 'The diagram could not be rendered.'
-            diagnostics.set(job.element, message)
             job.element.textContent = `${editorLabels(ctx).diagramUnavailable} ${message}`
             job.element.dataset.state = 'error'
+            const current = entry()
+            if (current) {
+              current.detail.textContent = readableDiagnostic(message)
+              job.element.setAttribute('aria-describedby', current.detail.id)
+            }
+            record('error')
             settle()
             onError(
               new InkKitError('diagram-unavailable', message, { cause: error }),
@@ -283,18 +354,45 @@ export function mermaidPreview(
             }
             schedule()
           })
-    return new Plugin({
-      key: new PluginKey('mermaidPreview'),
+    return new Plugin<TrackedBlock[]>({
+      key: blocksKey,
+      state: {
+        // A state made for a loaded document starts with no changed blocks; a block that appears through a transaction is the user's.
+        init: (_config, state) =>
+          mermaidPositions(state.doc).map((pos) => ({
+            id: ++blockCount,
+            pos,
+            fromLoad: true,
+          })),
+        apply(tr, blocks, _previous, state) {
+          if (!tr.docChanged) return blocks
+          const kept: TrackedBlock[] = []
+          const claimed = new Set<number>()
+          for (const block of blocks) {
+            const mapped = tr.mapping.mapResult(block.pos, 1)
+            const node = mapped.deleted ? null : state.doc.nodeAt(mapped.pos)
+            if (!node || !isMermaid(node) || claimed.has(mapped.pos)) continue
+            claimed.add(mapped.pos)
+            kept.push({ ...block, pos: mapped.pos })
+          }
+          for (const pos of mermaidPositions(state.doc))
+            if (!claimed.has(pos))
+              kept.push({ id: ++blockCount, pos, fromLoad: false })
+          return kept.sort((a, b) => a.pos - b.pos)
+        },
+      },
       view: (view) => {
         const generation = ++viewGeneration
         stopped = false
         host = view.dom.parentElement
         document.addEventListener('visibilitychange', schedule)
         store.reconcile(view.state.doc)
+        sync(view)
         schedule()
         return {
           update(view, previous) {
             if (view.state.doc !== previous.doc) store.reconcile(view.state.doc)
+            sync(view)
             schedule()
           },
           destroy() {
@@ -308,7 +406,12 @@ export function mermaidPreview(
             queueMicrotask(() => {
               if (generation !== viewGeneration || !stopped) return
               observer?.disconnect()
-              while (regions.length) regions.pop()!.remove()
+              for (const entry of entries.values()) {
+                entry.region.remove()
+                entry.detail.remove()
+              }
+              entries.clear()
+              outcomes.clear()
               for (const job of jobs) job.active = false
               jobs.clear()
             })
@@ -318,9 +421,11 @@ export function mermaidPreview(
       props: {
         decorations(state) {
           const widgets: Decoration[] = []
+          const blocks = blocksKey.getState(state) ?? []
           state.doc.descendants((node, pos) => {
             if (!isMermaid(node)) return true
             const source = node.textContent
+            const blockId = blocks.find((block) => block.pos === pos)?.id
             widgets.push(
               Decoration.widget(
                 pos + node.nodeSize,
@@ -332,11 +437,14 @@ export function mermaidPreview(
                   const job: PreviewJob = {
                     element: preview,
                     source,
+                    blockId,
                     active: true,
                     visible: !observer,
                     running: false,
                   }
                   jobs.add(job)
+                  if (blockId !== undefined)
+                    outcomes.set(blockId, { state: 'pending' })
                   ;(preview as HTMLElement & { cancel?: () => void }).cancel =
                     () => {
                       job.active = false

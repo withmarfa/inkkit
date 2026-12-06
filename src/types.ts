@@ -586,6 +586,8 @@ export interface EditorLabels {
   editFrontMatter: string
   /** What a screen reader announces when a diagram preview settles on an error. The parser's diagnostic is its description. */
   diagramErrorAnnouncement?: string
+  /** What a screen reader announces when a diagram the user is editing renders after an error. Defaults to "Diagram rendered". */
+  diagramRendered?: string
   /** Name of an image that has no alt text, in copied and printed text. */
   imageFallbackName?: string
   /** Copied text for an image that cannot be exported, and the text a pasted image that cannot be imported leaves in the document. `{alt}` is the image's alt text. */

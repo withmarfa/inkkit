@@ -81,6 +81,7 @@ export const defaultLabels: ResolvedLabels = {
   frontMatter: 'Properties',
   editFrontMatter: 'Edit Properties',
   diagramErrorAnnouncement: 'Diagram unavailable',
+  diagramRendered: 'Diagram rendered',
   imageFallbackName: 'Image',
   imageUnavailable: '[{alt}: image unavailable]',
   diagramImageAlt: 'Mermaid diagram: {source}',
