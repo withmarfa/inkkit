@@ -17,6 +17,7 @@ import {
   withReferenceMetadata,
 } from './reference-clipboard'
 import { isImage } from './image-blocks'
+import { editorLabels } from './labels'
 import { isMermaid } from './mermaid'
 import { coded } from './errors'
 import { InkKitError, type ClipboardOutput } from './types'
@@ -224,6 +225,7 @@ export class EditorClipboard {
           parsed.content,
           parsed.type.schema,
           this.runtime.linkSchemes(),
+          editorLabels(this.runtime.ctx()),
         )
         if (!event.clipboardData) return
         this.remember(
@@ -270,7 +272,11 @@ export class EditorClipboard {
       event.stopPropagation()
       try {
         this.runtime.snapshot()
-        const output = rich.copy(view.state, this.runtime.linkSchemes())
+        const output = rich.copy(
+          view.state,
+          this.runtime.linkSchemes(),
+          editorLabels(this.runtime.ctx()),
+        )
         event.clipboardData.setData('text/plain', output.text)
         event.clipboardData.setData('text/html', output.html)
         if (event.type === 'cut' && this.runtime.writable())
@@ -312,6 +318,7 @@ export class EditorClipboard {
           content,
           view.state.schema,
           this.runtime.linkSchemes(),
+          editorLabels(this.runtime.ctx()),
         )
         const metadata = referenceMetadata(
           this.runtime.ctx(),
@@ -341,7 +348,12 @@ export class EditorClipboard {
       })
     } else {
       const container = document.createElement('div')
-      container.textContent = clipboardText(expanded)
+      container.textContent = clipboardText(
+        expanded,
+        undefined,
+        undefined,
+        editorLabels(this.runtime.ctx()),
+      )
       event.clipboardData?.setData('text/plain', container.textContent ?? '')
       event.clipboardData?.setData('text/html', container.outerHTML)
       this.runtime.report(noClipboardHandler())

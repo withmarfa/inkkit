@@ -14,6 +14,12 @@ import { captureDiagramTheme } from './diagram-theme'
 import { fileFields } from './linked-syntax'
 import { definitionText } from './references'
 import { editorLinkSchemes, isSafeLinkTarget } from './link-safety'
+import {
+  defaultLabels,
+  editorLabels,
+  fillLabel,
+  type ResolvedLabels,
+} from './labels'
 import { portableFile, portableFileImage } from './portable-files'
 import { withFileSignal } from './files'
 import type {
@@ -44,6 +50,7 @@ export function clipboardText(
   content: Fragment,
   missingImages: ReadonlySet<string> = new Set(),
   fileDescriptions: ReadonlyMap<object, string> = new Map(),
+  labels: ResolvedLabels = defaultLabels,
 ): string {
   content = shareableFragment(content)
   const blocks: string[] = []
@@ -54,7 +61,7 @@ export function clipboardText(
         definitionText(node.attrs.label, node.attrs.url, node.attrs.title),
       )
     else if (node.type.name !== 'reference_definition')
-      blocks.push(nodeText(node, missingImages, fileDescriptions))
+      blocks.push(nodeText(node, missingImages, fileDescriptions, labels))
   })
   const inline = content.firstChild?.isInline ?? false
   return blocks.join(inline ? '' : '\n\n')
@@ -64,6 +71,7 @@ function nodeText(
   node: Node,
   missingImages: ReadonlySet<string>,
   fileDescriptions: ReadonlyMap<object, string>,
+  labels: ResolvedLabels,
 ): string {
   if (node.type.name === 'inkkit_wiki_link')
     return String(node.attrs.label || node.attrs.target || 'Link')
@@ -73,11 +81,11 @@ function nodeText(
       String(node.attrs.kind)
         .toLowerCase()
         .replace(/^./, (letter) => letter.toUpperCase())
-    }\n${clipboardText(node.content, missingImages, fileDescriptions)}`
+    }\n${clipboardText(node.content, missingImages, fileDescriptions, labels)}`
   if (node.type.name === 'reference_definition') return ''
   if (node.type.name === 'footnote_reference') return `[${node.attrs.label}]`
   if (node.type.name === 'footnote_definition')
-    return `[${node.attrs.label}] ${clipboardText(node.content, missingImages, fileDescriptions)}`
+    return `[${node.attrs.label}] ${clipboardText(node.content, missingImages, fileDescriptions, labels)}`
   if (node.isText) return node.text ?? ''
   if (node.type.name === 'html') return String(node.attrs.value)
   if (node.type.name === 'hardbreak' || node.type.name === 'hard_break')
@@ -95,7 +103,7 @@ function nodeText(
       const indent = ' '.repeat(marker.length)
       const blocks: string[] = []
       item.forEach((child, _childOffset, childIndex) => {
-        const text = nodeText(child, missingImages, fileDescriptions)
+        const text = nodeText(child, missingImages, fileDescriptions, labels)
         const nestedList =
           child.type.name === 'bullet_list' ||
           child.type.name === 'ordered_list'
@@ -114,9 +122,9 @@ function nodeText(
   if (node.type.name === 'image') {
     const description = fileDescriptions.get(node.attrs)
     if (description != null) return description
-    const alt = fileFields(node).label || 'Image'
+    const alt = fileFields(node).label || labels.imageFallbackName
     return missingImages.has(String(node.attrs.src ?? ''))
-      ? `[${alt}: image unavailable]`
+      ? fillLabel(labels.imageUnavailable, { alt })
       : alt
   }
   if (node.type.name === 'table') {
@@ -125,14 +133,14 @@ function nodeText(
       const cells: string[] = []
       row.forEach((cell) =>
         cells.push(
-          clipboardText(cell.content, missingImages, fileDescriptions),
+          clipboardText(cell.content, missingImages, fileDescriptions, labels),
         ),
       )
       rows.push(cells.join('\t'))
     })
     return rows.join('\n')
   }
-  return clipboardText(node.content, missingImages, fileDescriptions)
+  return clipboardText(node.content, missingImages, fileDescriptions, labels)
 }
 
 /** `linkSchemes` are the extra schemes a copied link keeps; print and paste omit it. */
@@ -203,9 +211,10 @@ export function clipboardContent(
   content: Fragment,
   schema: Schema,
   linkSchemes?: ReadonlySet<string>,
+  labels: ResolvedLabels = defaultLabels,
 ): ClipboardContent {
   return {
-    text: clipboardText(content),
+    text: clipboardText(content, undefined, undefined, labels),
     html: clipboardDOM(content, schema, linkSchemes).innerHTML,
   }
 }
@@ -235,7 +244,8 @@ export const visibleClipboard = $prose(
           ctx.get(schemaCtx),
           editorLinkSchemes(ctx),
         ),
-        clipboardTextSerializer: (slice) => clipboardText(slice.content),
+        clipboardTextSerializer: (slice) =>
+          clipboardText(slice.content, undefined, undefined, editorLabels(ctx)),
       },
     }),
 )
@@ -252,10 +262,11 @@ export async function portableClipboard(
   linkSchemes?: ReadonlySet<string>,
   diagramStore?: DiagramStore,
   diagramRoot?: HTMLElement,
+  labels: ResolvedLabels = defaultLabels,
 ): Promise<Omit<ClipboardOutput, keyof DocumentVersion>> {
   signal.throwIfAborted()
   content = shareableFragment(content)
-  const base = clipboardContent(content, schema, linkSchemes)
+  const base = clipboardContent(content, schema, linkSchemes, labels)
   const container = document.createElement('div')
   container.innerHTML = base.html
   const images: ClipboardImage[] = []
@@ -269,7 +280,7 @@ export async function portableClipboard(
       const node = references[index]!
       const reference = String(node?.attrs.src ?? '')
       const { label: authoredAlt, width } = fileFields(node)
-      const alt = authoredAlt || 'Image'
+      const alt = authoredAlt || labels.imageFallbackName
       if (width != null && width > 0)
         element.setAttribute('width', String(Math.min(4096, width)))
       element.removeAttribute('src')
@@ -284,7 +295,7 @@ export async function portableClipboard(
       element.setAttribute('data-inkkit-authored-image-slot', String(index))
       try {
         const file = files
-          ? await portableFile(node, files, context, signal)
+          ? await portableFile(node, files, context, signal, labels)
           : undefined
         if (file && file.presentation.kind !== 'image') {
           const fallback = document.createElement('span')
@@ -315,7 +326,7 @@ export async function portableClipboard(
         const message =
           error instanceof Error ? error.message : 'The image is unavailable.'
         const warning = document.createElement('span')
-        warning.textContent = `[${label}: image unavailable]`
+        warning.textContent = fillLabel(labels.imageUnavailable, { alt: label })
         element.replaceWith(warning)
         fileDescriptions.set(node.attrs, warning.textContent)
         images[index] = { reference, alt: label, error: message }
@@ -342,7 +353,8 @@ export async function portableClipboard(
       if (fence) figure.setAttribute('data-inkkit-fence', fence)
       const element = document.createElement('img')
       element.src = bytesToDataURL(image.bytes, 'image/png')
-      element.alt = `Mermaid diagram: ${source}`
+      element.alt = fillLabel(labels.diagramImageAlt, { source })
+      element.setAttribute('data-inkkit-mermaid-image', '')
       figure.append(element)
       code.parentElement!.replaceWith(figure)
       result.image = image
@@ -354,7 +366,7 @@ export async function portableClipboard(
           : 'The diagram could not be exported.'
       const warning = document.createElement('p')
       warning.setAttribute('data-inkkit-diagram-error', '')
-      warning.textContent = `Diagram unavailable: ${result.error}`
+      warning.textContent = `${labels.diagramUnavailable} ${result.error}`
       code.parentElement!.before(warning)
     }
   }
@@ -390,7 +402,7 @@ export async function portableClipboard(
   )
   signal.throwIfAborted()
   return {
-    text: clipboardText(content, missing, fileDescriptions),
+    text: clipboardText(content, missing, fileDescriptions, labels),
     html: container.innerHTML,
     markdown,
     images: [...orderedImages, ...images.filter((image) => image?.error)],

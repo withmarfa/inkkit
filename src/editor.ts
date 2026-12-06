@@ -118,7 +118,7 @@ import {
   type Transaction,
 } from '@milkdown/kit/prose/state'
 import { literalRereadKey } from './literal-edits'
-import { defaultLabels } from './labels'
+import { defaultLabels, editorLabels } from './labels'
 import { isSafeLinkTarget } from './link-safety'
 import { linkTargetAt } from './link-target'
 import {
@@ -289,6 +289,7 @@ export class InkKitEditor<F extends DocumentFormat = TextDocumentFormat> {
     version: () => this.session.version(),
     format: () => this.document.format,
     mode: () => this.editingMode,
+    imageFallbackName: () => editorLabels(this.editor.ctx).imageFallbackName,
   })
   private readonly geometry = new EditorViewport({
     root: () => this.root,

@@ -1,6 +1,8 @@
+import { sourceReplacement } from './comments'
 import { editorLabels } from './labels'
 import type { Node as ProseNode } from '@milkdown/kit/prose/model'
 import { Plugin, PluginKey } from '@milkdown/kit/prose/state'
+import type { EditorView } from '@milkdown/kit/prose/view'
 import { Decoration, DecorationSet } from '@milkdown/kit/prose/view'
 import { $prose } from '@milkdown/kit/utils'
 import { InkKitError, type PortableImage } from './types'
@@ -152,12 +154,55 @@ export async function diagramImage(
   }
 }
 
+const announceDelay = 600
+let regionCount = 0
+let blockCount = 0
+
+// A parser diagnostic can end with lines of dashes and a caret that point at the fault; read aloud they are noise.
+function readableDiagnostic(message: string): string {
+  return message
+    .split('\n')
+    .filter((line) => !/^[\s\-^]+$/.test(line))
+    .join('\n')
+    .trim()
+}
+
 interface PreviewJob {
   element: HTMLElement
   source: string
+  blockId: number | undefined
   visible: boolean
   active: boolean
   running: boolean
+}
+
+interface TrackedBlock {
+  id: number
+  pos: number
+  fromLoad: boolean
+}
+
+interface Outcome {
+  state: 'pending' | 'ready' | 'error'
+}
+
+// One live region per diagram block; the diagnostic sits outside it so the region speaks only the short label.
+interface BlockEntry {
+  region: HTMLElement
+  detail: HTMLElement
+  source: string
+  dirty: boolean
+  announced: 'error' | 'rendered' | undefined
+}
+
+function mermaidPositions(doc: ProseNode): number[] {
+  const positions: number[] = []
+  doc.descendants((node, pos) => {
+    if (!isMermaid(node)) return true
+    positions.push(pos)
+    return false
+  })
+  return positions
 }
 
 export function mermaidPreview(
@@ -165,7 +210,76 @@ export function mermaidPreview(
   onError: (error: InkKitError) => void,
 ) {
   return $prose((ctx) => {
+    const blocksKey = new PluginKey<TrackedBlock[]>('mermaidPreview')
     const jobs = new Set<PreviewJob>()
+    const entries = new Map<number, BlockEntry>()
+    const outcomes = new Map<number, Outcome>()
+    let announceTimer: ReturnType<typeof setTimeout> | undefined
+    let host: HTMLElement | null | undefined
+    const announce = () => {
+      announceTimer = undefined
+      if (stopped) return
+      const labels = editorLabels(ctx)
+      for (const [id, entry] of entries) {
+        const outcome = outcomes.get(id)
+        if (!entry.dirty || !outcome || outcome.state === 'pending') continue
+        entry.dirty = false
+        let text: string | undefined
+        if (outcome.state === 'error') {
+          entry.announced = 'error'
+          text = labels.diagramErrorAnnouncement
+        } else if (entry.announced === 'error') {
+          entry.announced = 'rendered'
+          text = labels.diagramRendered
+        }
+        if (text !== undefined && entry.region.textContent !== text)
+          entry.region.textContent = text
+      }
+    }
+    // Previews are replaced on every edit, so announcements wait for a pause in activity.
+    const settle = () => {
+      if (stopped) return
+      if (announceTimer !== undefined) clearTimeout(announceTimer)
+      announceTimer = setTimeout(announce, announceDelay)
+    }
+    const sync = (view: EditorView) => {
+      const blocks = blocksKey.getState(view.state) ?? []
+      const live = new Set<number>()
+      for (const block of blocks) {
+        live.add(block.id)
+        const source = view.state.doc.nodeAt(block.pos)?.textContent ?? ''
+        let entry = entries.get(block.id)
+        if (!entry) {
+          const region = document.createElement('div')
+          region.className = 'inkkit-diagram-status'
+          region.setAttribute('role', 'status')
+          region.setAttribute('aria-live', 'polite')
+          const detail = document.createElement('div')
+          detail.className = 'inkkit-diagram-detail'
+          detail.id = `inkkit-diagram-detail-${++regionCount}`
+          entry = {
+            region,
+            detail,
+            source,
+            dirty: !block.fromLoad && view.editable,
+            announced: undefined,
+          }
+          entries.set(block.id, entry)
+        } else if (entry.source !== source) {
+          entry.source = source
+          if (view.editable) entry.dirty = true
+        }
+        if (host && !entry.region.isConnected)
+          host.append(entry.region, entry.detail)
+      }
+      for (const [id, entry] of entries)
+        if (!live.has(id)) {
+          entry.region.remove()
+          entry.detail.remove()
+          entries.delete(id)
+          outcomes.delete(id)
+        }
+    }
     let timer: ReturnType<typeof setTimeout> | undefined
     let stopped = false
     let viewGeneration = 0
@@ -185,6 +299,11 @@ export function mermaidPreview(
       )
       if (!job) return
       job.running = true
+      const entry = () =>
+        job.blockId === undefined ? undefined : entries.get(job.blockId)
+      const record = (state: Outcome['state']) => {
+        if (job.blockId !== undefined) outcomes.set(job.blockId, { state })
+      }
       void store
         .render(job.source)
         .then(
@@ -192,6 +311,11 @@ export function mermaidPreview(
             if (!job.active || stopped) return
             job.element.innerHTML = themedDiagram(svg)
             job.element.dataset.state = 'ready'
+            job.element.removeAttribute('aria-describedby')
+            const current = entry()
+            if (current) current.detail.textContent = ''
+            record('ready')
+            settle()
           },
           (error: unknown) => {
             if (!job.active || stopped) return
@@ -201,6 +325,13 @@ export function mermaidPreview(
                 : 'The diagram could not be rendered.'
             job.element.textContent = `${editorLabels(ctx).diagramUnavailable} ${message}`
             job.element.dataset.state = 'error'
+            const current = entry()
+            if (current) {
+              current.detail.textContent = readableDiagnostic(message)
+              job.element.setAttribute('aria-describedby', current.detail.id)
+            }
+            record('error')
+            settle()
             onError(
               new InkKitError('diagram-unavailable', message, { cause: error }),
             )
@@ -224,28 +355,82 @@ export function mermaidPreview(
             }
             schedule()
           })
-    return new Plugin({
-      key: new PluginKey('mermaidPreview'),
+    return new Plugin<TrackedBlock[]>({
+      key: blocksKey,
+      state: {
+        // A state made for a loaded document starts with no changed blocks; a block that appears through a transaction is the user's.
+        init: (_config, state) =>
+          mermaidPositions(state.doc).map((pos) => ({
+            id: ++blockCount,
+            pos,
+            fromLoad: true,
+          })),
+        apply(tr, blocks, previous, state) {
+          if (!tr.docChanged) return blocks
+          const kept: TrackedBlock[] = []
+          const claimed = new Set<number>()
+          const dropped: { block: TrackedBlock; source: string }[] = []
+          for (const block of blocks) {
+            const mapped = tr.mapping.mapResult(block.pos, 1)
+            const node = mapped.deleted ? null : state.doc.nodeAt(mapped.pos)
+            if (!node || !isMermaid(node) || claimed.has(mapped.pos)) {
+              dropped.push({
+                block,
+                source: previous.doc.nodeAt(block.pos)?.textContent ?? '',
+              })
+              continue
+            }
+            claimed.add(mapped.pos)
+            kept.push({ ...block, pos: mapped.pos })
+          }
+          // A source replacement is the host's or a source-mode edit, not an edit of the diagram in formatted mode.
+          const fromLoad = tr.getMeta(sourceReplacement) === true
+          for (const pos of mermaidPositions(state.doc)) {
+            if (claimed.has(pos)) continue
+            // A block rebuilt with the same source keeps its id, because its preview widget, keyed by source, is reused.
+            const source = state.doc.nodeAt(pos)?.textContent
+            const match = dropped.findIndex((item) => item.source === source)
+            const [same] = match < 0 ? [] : dropped.splice(match, 1)
+            kept.push(
+              same
+                ? { ...same.block, pos }
+                : { id: ++blockCount, pos, fromLoad },
+            )
+          }
+          return kept.sort((a, b) => a.pos - b.pos)
+        },
+      },
       view: (view) => {
         const generation = ++viewGeneration
         stopped = false
+        host = view.dom.parentElement
         document.addEventListener('visibilitychange', schedule)
         store.reconcile(view.state.doc)
+        sync(view)
         schedule()
         return {
           update(view, previous) {
             if (view.state.doc !== previous.doc) store.reconcile(view.state.doc)
+            sync(view)
             schedule()
           },
           destroy() {
             stopped = true
             if (timer !== undefined) clearTimeout(timer)
             timer = undefined
+            if (announceTimer !== undefined) clearTimeout(announceTimer)
+            announceTimer = undefined
             document.removeEventListener('visibilitychange', schedule)
             // ProseMirror recreates plugin views after updating document widgets; keep those widgets' jobs when this plugin is immediately rebound.
             queueMicrotask(() => {
               if (generation !== viewGeneration || !stopped) return
               observer?.disconnect()
+              for (const entry of entries.values()) {
+                entry.region.remove()
+                entry.detail.remove()
+              }
+              entries.clear()
+              outcomes.clear()
               for (const job of jobs) job.active = false
               jobs.clear()
             })
@@ -255,9 +440,11 @@ export function mermaidPreview(
       props: {
         decorations(state) {
           const widgets: Decoration[] = []
+          const blocks = blocksKey.getState(state) ?? []
           state.doc.descendants((node, pos) => {
             if (!isMermaid(node)) return true
             const source = node.textContent
+            const blockId = blocks.find((block) => block.pos === pos)?.id
             widgets.push(
               Decoration.widget(
                 pos + node.nodeSize,
@@ -266,23 +453,26 @@ export function mermaidPreview(
                   preview.className = 'inkkit-mermaid-preview'
                   preview.contentEditable = 'false'
                   preview.textContent = editorLabels(ctx).diagramRendering
-                  preview.setAttribute('role', 'status')
-                  preview.setAttribute('aria-live', 'polite')
                   const job: PreviewJob = {
                     element: preview,
                     source,
+                    blockId,
                     active: true,
                     visible: !observer,
                     running: false,
                   }
                   jobs.add(job)
+                  if (blockId !== undefined)
+                    outcomes.set(blockId, { state: 'pending' })
                   ;(preview as HTMLElement & { cancel?: () => void }).cancel =
                     () => {
                       job.active = false
+                      settle()
                       jobs.delete(job)
                       observer?.unobserve(preview)
                     }
                   observer?.observe(preview)
+                  settle()
                   schedule()
                   return preview
                 },

@@ -552,7 +552,7 @@ export interface EditorLabels {
   /** The fold button of a folded heading, followed by the heading's text in its accessible name. */
   unfoldHeading: string
   diagramRendering: string
-  /** Prefix shown before the renderer's diagnostic message. */
+  /** Prefix shown, and written into a copy, before the renderer's diagnostic message. */
   diagramUnavailable: string
   /** Prefix followed by the authored footnote label. */
   footnote: string
@@ -584,6 +584,38 @@ export interface EditorLabels {
   frontMatter: string
   /** Button that shows front matter's YAML to edit. */
   editFrontMatter: string
+  /** What a screen reader announces when a diagram the user is editing settles on an error. The parser's diagnostic is the preview's description. */
+  diagramErrorAnnouncement?: string
+  /** What a screen reader announces when a diagram the user is editing renders after an announced error. */
+  diagramRendered?: string
+  /** Name of an image that has no alt text, in copied, printed and readable text, and the alt text of a pasted image that has no file name. */
+  imageFallbackName?: string
+  /** Copied text for an image that cannot be exported, and the text a pasted image that cannot be imported leaves in the document. `{alt}` is the image's alt text. */
+  imageUnavailable?: string
+  /** Alt text of a copied diagram image. `{source}` is the diagram source. */
+  diagramImageAlt?: string
+  /** Alt text of a printed diagram image. */
+  printedDiagramAlt?: string
+  /** Printed message for a diagram that cannot be drawn, when the renderer gives no message. */
+  diagramNotRendered?: string
+  /** Printed sentence that follows a diagram's failure message. */
+  diagramSourcePrinted?: string
+  /** Name of a file that has no label, in copied and printed text. */
+  fileFallbackName?: string
+  /** Copied and printed text for a file that is missing. `{label}` is the file's label. */
+  fileDescriptionMissing?: string
+  /** Copied and printed text for a file that failed to load. `{label}` is the file's label. */
+  fileDescriptionError?: string
+  /** Copied and printed text for a file shown as a card. `{kind}` is the kind's name and `{label}` the file's label. */
+  fileDescription?: string
+  /** Kind name for an audio file in `fileDescription`. */
+  fileKindAudio?: string
+  /** Kind name for a video file in `fileDescription`. */
+  fileKindVideo?: string
+  /** Kind name for a PDF in `fileDescription`. */
+  fileKindPDF?: string
+  /** Kind name for any other file in `fileDescription`. */
+  fileKindFile?: string
 }
 /** An outline entry. Pass it back to `navigateHeading`; it goes stale when the document changes. */
 export interface Heading extends Readonly<DocumentVersion> {
