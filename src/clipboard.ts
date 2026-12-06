@@ -211,9 +211,10 @@ export function clipboardContent(
   content: Fragment,
   schema: Schema,
   linkSchemes?: ReadonlySet<string>,
+  labels: ResolvedLabels = defaultLabels,
 ): ClipboardContent {
   return {
-    text: clipboardText(content),
+    text: clipboardText(content, undefined, undefined, labels),
     html: clipboardDOM(content, schema, linkSchemes).innerHTML,
   }
 }
@@ -265,7 +266,7 @@ export async function portableClipboard(
 ): Promise<Omit<ClipboardOutput, keyof DocumentVersion>> {
   signal.throwIfAborted()
   content = shareableFragment(content)
-  const base = clipboardContent(content, schema, linkSchemes)
+  const base = clipboardContent(content, schema, linkSchemes, labels)
   const container = document.createElement('div')
   container.innerHTML = base.html
   const images: ClipboardImage[] = []

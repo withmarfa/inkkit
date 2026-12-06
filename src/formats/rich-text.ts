@@ -48,9 +48,9 @@ export const richTextFormat: FormatHandler = {
     linkedUnderlines,
     inLink,
     paste: richTextPaste,
-    copy(state, linkSchemes) {
+    copy(state, linkSchemes, labels) {
       const content = state.selection.content().content
-      return clipboardContent(content, state.schema, linkSchemes)
+      return clipboardContent(content, state.schema, linkSchemes, labels)
     },
   },
   async print({ doc, signal, output }) {
@@ -77,8 +77,14 @@ export const richTextFormat: FormatHandler = {
       content,
       state.schema,
       output.linkSchemes(),
+      editorLabels(output.ctx()),
     )
-    const text = clipboardText(content)
+    const text = clipboardText(
+      content,
+      undefined,
+      undefined,
+      editorLabels(output.ctx()),
+    )
     assertCurrent()
     return { ...version, text, html, markdown, images: [], diagrams: [] }
   },

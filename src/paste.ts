@@ -444,6 +444,7 @@ export class PasteController {
       const schema = view.state.schema
       let slice: Slice
       const placeholders: string[] = []
+      const { imageFallbackName } = editorLabels(ctx)
       const placeholder = (name: string): string => {
         const text = fillLabel(editorLabels(ctx).imageUnavailable, {
           alt: name,
@@ -512,7 +513,7 @@ export class PasteController {
         let index = 0
         for (const element of elements) {
           const source = element.getAttribute('src') ?? ''
-          const alt = element.getAttribute('alt') ?? 'Image'
+          const alt = element.getAttribute('alt') ?? imageFallbackName
           try {
             let reference = imported.get(source)
             if (!reference) {
@@ -571,7 +572,9 @@ export class PasteController {
                 )
               : elements[position]
             if (!element || !container.contains(element)) {
-              const text = schema.text(placeholder(node.attrs.alt || 'Image'))
+              const text = schema.text(
+                placeholder(node.attrs.alt || imageFallbackName),
+              )
               return node.isBlock
                 ? schema.nodes.paragraph!.create(null, text)
                 : text
@@ -631,7 +634,7 @@ export class PasteController {
             this.assertContext(context, operation)
             const imageNode = schema.nodes.image?.create({
               src: imported.reference,
-              alt: image.filename ?? 'Image',
+              alt: image.filename ?? imageFallbackName,
             })
             if (!imageNode)
               throw new InkKitError(
@@ -648,7 +651,7 @@ export class PasteController {
             nodes.push(
               schema.nodes.paragraph!.create(
                 null,
-                schema.text(placeholder(image.filename ?? 'Image')),
+                schema.text(placeholder(image.filename ?? imageFallbackName)),
               ),
             )
             this.options.onError?.(

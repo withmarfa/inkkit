@@ -1,6 +1,7 @@
 import type { Node as ProseNode } from '@milkdown/kit/prose/model'
 import type { EditorView } from '@milkdown/kit/prose/view'
 import { InkKitError, type TextRect } from './types'
+import { defaultLabels } from './labels'
 import { fileFields } from './linked-syntax'
 import { imageBlockName } from './image-blocks'
 
@@ -16,7 +17,10 @@ export interface TextProjection {
   spans: TextSpan[]
 }
 
-export function readableProjection(doc: ProseNode): TextProjection {
+export function readableProjection(
+  doc: ProseNode,
+  imageFallbackName: string = defaultLabels.imageFallbackName,
+): TextProjection {
   const result: TextProjection = { text: '', spans: [] }
   let blocks = 0
   const append = (
@@ -55,7 +59,7 @@ export function readableProjection(doc: ProseNode): TextProjection {
     if (name === imageBlockName) {
       block(position)
       append(
-        fileFields(node).label || 'Image',
+        fileFields(node).label || imageFallbackName,
         position,
         position + node.nodeSize,
         'embed',
@@ -82,7 +86,7 @@ export function readableProjection(doc: ProseNode): TextProjection {
     ) {
       append(
         name === 'image'
-          ? fileFields(node).label || 'Image'
+          ? fileFields(node).label || imageFallbackName
           : name === 'inkkit_wiki_link'
             ? String(node.attrs.label || node.attrs.target || 'Link')
             : `[${node.attrs.label}]`,
