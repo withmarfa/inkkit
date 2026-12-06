@@ -17,6 +17,8 @@ import {
   type FileAdapter,
   type WikiLinkAdapter,
   type CapturedImage,
+  type DiagramDisplay,
+  type PortableImage,
   type ClipboardInput,
   type ClipboardOutput,
   type ClipboardScope,
@@ -39,6 +41,12 @@ import {
   optionalRecord,
   optionalString,
 } from './errors'
+
+const diagramDisplays = [
+  'both',
+  'diagram',
+  'code',
+] as const satisfies readonly DiagramDisplay[]
 
 /** An inline format that `CaretState` can report. */
 export type Mark =
@@ -391,6 +399,8 @@ export interface EditorOptions<F extends DocumentFormat = TextDocumentFormat> {
     codeHighlighting?: boolean
     /** Defaults to true. */
     diagramPreview?: boolean
+    /** What each Mermaid block shows at first: `'both'` (the default) shows the code and the diagram, `'diagram'` shows only the diagram, the compact presentation, and `'code'` shows only the code. A person changes one block's view from its menu; the choice is kept for the session and never touches the Markdown. A block the person adds shows both. Has no effect when `diagramPreview` is false. Fixed at mount. */
+    diagramDisplay?: DiagramDisplay
     /** Draws the caret at text height in formatted mode, where a fine pointer is the primary
      *  input. Defaults to true. */
     drawnSelection?: boolean
@@ -453,6 +463,7 @@ export function editorOptions(value: unknown): EditorOptions {
   const rendering = optionalRecord(options.rendering, 'options.rendering', [
     'codeHighlighting',
     'diagramPreview',
+    'diagramDisplay',
     'drawnSelection',
   ])
   optionalBoolean(
@@ -460,6 +471,12 @@ export function editorOptions(value: unknown): EditorOptions {
     'options.rendering.codeHighlighting',
   )
   optionalBoolean(rendering?.diagramPreview, 'options.rendering.diagramPreview')
+  if (!isOmitted(rendering?.diagramDisplay))
+    expectOneOf(
+      rendering?.diagramDisplay,
+      diagramDisplays,
+      'options.rendering.diagramDisplay',
+    )
   optionalBoolean(rendering?.drawnSelection, 'options.rendering.drawnSelection')
   const labels = optionalRecord(
     options.labels,
@@ -533,6 +550,8 @@ export interface EditorEvents<F extends DocumentFormat = TextDocumentFormat> {
   linkMenu?(link: LinkMenuTarget, point: ClientPoint): void
   /** The Copy button on a code block was clicked. Without this handler, no button is drawn. */
   copy?(text: string): void
+  /** The person chose Copy Image on a diagram. Write `image`, a PNG, to the system clipboard, then resolve; a throw or rejection reaches `error` as `clipboard-unavailable`. Without this handler, the menu has no Copy Image. */
+  copyImage?(image: PortableImage): void | Promise<void>
   /** A failure that no call is waiting for, such as one in an edit the person made, or a step of
    *  `destroy` that failed. */
   error?(error: InkKitError): void
@@ -547,6 +566,7 @@ export const optionalEvents = [
   'openLink',
   'linkMenu',
   'copy',
+  'copyImage',
   'error',
   'clipboard',
 ] as const
@@ -562,7 +582,7 @@ export const everyEvent: [
   : never = true
 void everyEvent
 
-/** Wraps handlers so a throw goes to `reportError` and never stops InkKit; `clipboard` stays unwrapped because its failure is `clipboard-unavailable`. */
+/** Wraps handlers so a throw goes to `reportError` and never stops InkKit; `clipboard` and `copyImage` stay unwrapped because their failure is `clipboard-unavailable`. */
 export function hostEvents(value: unknown): EditorEvents {
   const events = expectRecord(value, 'events', editorEvents)
   for (const name of editorEvents) {
@@ -576,7 +596,12 @@ export function hostEvents(value: unknown): EditorEvents {
   return new Proxy(events, {
     get(target, name) {
       const handler: unknown = Reflect.get(target, name)
-      if (name === 'clipboard' || typeof handler !== 'function') return handler
+      if (
+        name === 'clipboard' ||
+        name === 'copyImage' ||
+        typeof handler !== 'function'
+      )
+        return handler
       return (...args: unknown[]) => {
         try {
           return handler.apply(target, args)

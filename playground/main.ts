@@ -46,6 +46,11 @@ let theme = choose(
   ['default', 'standard', 'calm', 'essential'],
   'default',
 )
+const diagramDisplay = choose(
+  'diagramDisplay',
+  ['both', 'diagram', 'code'],
+  'both',
+) as 'both' | 'diagram' | 'code'
 let appearance = choose('appearance', ['system', 'light', 'dark'], 'system')
 function applyAppearance() {
   const editors = element('editors')
@@ -467,6 +472,14 @@ async function reset(
       copy: (text) => {
         void navigator.clipboard.writeText(text).catch(record)
       },
+      copyImage: (image) =>
+        navigator.clipboard.write([
+          new ClipboardItem({
+            [image.mimeType]: new Blob([image.bytes as BlobPart], {
+              type: image.mimeType,
+            }),
+          }),
+        ]),
       error: (error) => {
         if (epoch === mountEpoch) {
           record(error)
@@ -481,6 +494,7 @@ async function reset(
         ...(configuration === 'minimal'
           ? { codeHighlighting: false, diagramPreview: false }
           : {}),
+        diagramDisplay,
         drawnSelection: settings.drawnSelection,
       },
       files:

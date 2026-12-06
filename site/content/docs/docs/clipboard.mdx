@@ -34,6 +34,35 @@ A cut removes the selection only after you resolve. It removes nothing, and `eve
 - **Your handler throws or rejects:** `clipboard-unavailable`. The system clipboard keeps what it held.
 - **You set no handler:** `clipboard-unavailable`. InkKit writes only the selection's text, for a copy too.
 
+## Copy a diagram from its menu
+
+A Mermaid block has a display menu with Diagram, Both and Code, and the actions Copy Image and Copy Code. Set `rendering.diagramDisplay` to `'diagram'` to start each block with only the diagram. The default is `'both'`. The choice lives in the editor and never changes the Markdown.
+
+The actions appear when you set the events that carry them. Copy Code calls `events.copy` with the source, as the code block's Copy button does. Copy Image calls `events.copyImage` with a PNG of the rendered diagram, and is disabled until the diagram has rendered:
+
+```ts
+import { InkKitEditor } from '@withmarfa/inkkit'
+
+const editor = await InkKitEditor.mount(
+  root,
+  {
+    changed: scheduleSave,
+    copy: (text) => navigator.clipboard.writeText(text),
+    copyImage: (image) =>
+      navigator.clipboard.write([
+        new ClipboardItem({
+          [image.mimeType]: new Blob([new Uint8Array(image.bytes)], {
+            type: image.mimeType,
+          }),
+        }),
+      ]),
+  },
+  { rendering: { diagramDisplay: 'diagram' } },
+)
+```
+
+A failed Copy Image reports to `events.error`: `diagram-unavailable` when the PNG can't be made, and `clipboard-unavailable` when your handler throws or rejects.
+
 ## Copy as Markdown
 
 Take a clipboard snapshot of the `'selection'`, or of the `'document'` for the whole file, and write its `markdown`:

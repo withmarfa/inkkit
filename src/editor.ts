@@ -1627,6 +1627,9 @@ export class InkKitEditor<F extends DocumentFormat = TextDocumentFormat> {
         },
         report: (error) => instance.calls.report(error),
         copy: events.copy ? (text) => events.copy?.(text) : undefined,
+        copyImage: events.copyImage
+          ? (image) => events.copyImage?.(image)
+          : undefined,
         openLink: events.openLink
           ? (href) => events.openLink?.(href)
           : undefined,

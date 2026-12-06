@@ -80,7 +80,7 @@ import {
   textInputPolicy,
 } from './editor-input'
 import type { EditorOptions } from './editor-host-input'
-import type { DocumentContext } from './types'
+import type { DocumentContext, PortableImage } from './types'
 
 interface MilkdownRuntime {
   diagrams: DiagramStore
@@ -111,6 +111,7 @@ interface MilkdownRuntime {
   canMutate(): boolean
   report(error: unknown): void
   copy?(text: string): void
+  copyImage?(image: PortableImage): void | Promise<void>
   openLink?(href: string): void
 }
 
@@ -254,7 +255,13 @@ export async function createMilkdownEditor(
     .use(
       options.rendering?.diagramPreview === false || !diagramsAvailable()
         ? []
-        : mermaidPreview(runtime.diagrams, (error) => runtime.report(error)),
+        : mermaidPreview(runtime.diagrams, (error) => runtime.report(error), {
+            initial: options.rendering?.diagramDisplay ?? 'both',
+            root,
+            visibleRect: runtime.visibleRect,
+            copyText: runtime.copy,
+            copyImage: runtime.copyImage,
+          }),
     )
     .use(selectionPlugin(drawn))
     .use(drawn ? drawnCaretPlugin : [])

@@ -5,8 +5,14 @@ import { Plugin, PluginKey } from '@milkdown/kit/prose/state'
 import type { EditorView } from '@milkdown/kit/prose/view'
 import { Decoration, DecorationSet } from '@milkdown/kit/prose/view'
 import { $prose } from '@milkdown/kit/utils'
-import { InkKitError, type PortableImage } from './types'
-import { themedDiagram, type DiagramTheme } from './diagram-theme'
+import { InkKitError, type DiagramDisplay, type PortableImage } from './types'
+import {
+  captureDiagramTheme,
+  themedDiagram,
+  type DiagramTheme,
+} from './diagram-theme'
+import { diagramMenu } from './diagram-menu'
+import type { SafeRect } from './menu-placement'
 
 export function isMermaid(node: ProseNode): boolean {
   return node.type.name === 'code_block' && node.attrs.language === 'mermaid'
@@ -180,6 +186,16 @@ interface TrackedBlock {
   id: number
   pos: number
   fromLoad: boolean
+  display: DiagramDisplay
+}
+
+export interface DiagramDisplayHost {
+  /** The view of a block that comes with a loaded document. */
+  initial: DiagramDisplay
+  root: HTMLElement
+  visibleRect: () => SafeRect
+  copyText?: (text: string) => void
+  copyImage?: (image: PortableImage) => void | Promise<void>
 }
 
 interface Outcome {
@@ -208,6 +224,7 @@ function mermaidPositions(doc: ProseNode): number[] {
 export function mermaidPreview(
   store: DiagramStore,
   onError: (error: InkKitError) => void,
+  display: DiagramDisplayHost,
 ) {
   return $prose((ctx) => {
     const blocksKey = new PluginKey<TrackedBlock[]>('mermaidPreview')
@@ -282,6 +299,41 @@ export function mermaidPreview(
     }
     let timer: ReturnType<typeof setTimeout> | undefined
     let stopped = false
+    const copyImage = async (source: string) => {
+      let image: PortableImage
+      try {
+        image = await diagramImage(
+          source,
+          store,
+          display.root,
+          captureDiagramTheme(display.root),
+        )
+      } catch (error) {
+        if (!stopped)
+          onError(
+            new InkKitError(
+              'diagram-unavailable',
+              error instanceof Error
+                ? error.message
+                : 'The diagram could not be exported.',
+              { cause: error },
+            ),
+          )
+        return
+      }
+      if (stopped) return
+      try {
+        await display.copyImage?.(image)
+      } catch (error) {
+        onError(
+          new InkKitError(
+            'clipboard-unavailable',
+            'The host could not write the diagram image to the clipboard',
+            { cause: error },
+          ),
+        )
+      }
+    }
     let viewGeneration = 0
     const schedule = () => {
       if (!stopped && timer === undefined) timer = setTimeout(run, 0)
@@ -364,8 +416,18 @@ export function mermaidPreview(
             id: ++blockCount,
             pos,
             fromLoad: true,
+            display: display.initial,
           })),
-        apply(tr, blocks, previous, state) {
+        apply(tr, tracked, previous, state) {
+          const choice = tr.getMeta(blocksKey) as
+            { id: number; display: DiagramDisplay } | undefined
+          const blocks = choice
+            ? tracked.map((block) =>
+                block.id === choice.id
+                  ? { ...block, display: choice.display }
+                  : block,
+              )
+            : tracked
           if (!tr.docChanged) return blocks
           const kept: TrackedBlock[] = []
           const claimed = new Set<number>()
@@ -394,7 +456,12 @@ export function mermaidPreview(
             kept.push(
               same
                 ? { ...same.block, pos }
-                : { id: ++blockCount, pos, fromLoad },
+                : {
+                    id: ++blockCount,
+                    pos,
+                    fromLoad,
+                    display: fromLoad ? display.initial : 'both',
+                  },
             )
           }
           return kept.sort((a, b) => a.pos - b.pos)
@@ -410,7 +477,14 @@ export function mermaidPreview(
         schedule()
         return {
           update(view, previous) {
-            if (view.state.doc !== previous.doc) store.reconcile(view.state.doc)
+            if (view.state.doc !== previous.doc) {
+              store.reconcile(view.state.doc)
+              view.dom.parentElement
+                ?.querySelectorAll<HTMLElement & { cleanup?: () => void }>(
+                  '.inkkit-diagram-controls',
+                )
+                .forEach((element) => element.cleanup?.())
+            }
             sync(view)
             schedule()
           },
@@ -444,7 +518,72 @@ export function mermaidPreview(
           state.doc.descendants((node, pos) => {
             if (!isMermaid(node)) return true
             const source = node.textContent
-            const blockId = blocks.find((block) => block.pos === pos)?.id
+            const tracked = blocks.find((block) => block.pos === pos)
+            const blockId = tracked?.id
+            if (tracked)
+              widgets.push(
+                Decoration.node(pos, pos + node.nodeSize, {
+                  class: `inkkit-diagram-block inkkit-diagram-view-${tracked.display}`,
+                }),
+                Decoration.widget(
+                  pos + 1,
+                  (view, getPos) =>
+                    diagramMenu({
+                      labels: editorLabels(ctx),
+                      visibleRect: display.visibleRect,
+                      current: () =>
+                        blocksKey
+                          .getState(view.state)
+                          ?.find((block) => block.id === tracked.id)?.display ??
+                        display.initial,
+                      choose: (choice) => {
+                        if (view.composing) return
+                        view.dispatch(
+                          view.state.tr
+                            .setMeta(blocksKey, {
+                              id: tracked.id,
+                              display: choice,
+                            })
+                            .setMeta('addToHistory', false),
+                        )
+                      },
+                      rendered: () =>
+                        outcomes.get(tracked.id)?.state === 'ready',
+                      copyImage: display.copyImage
+                        ? () => {
+                            const at = getPos()
+                            const current =
+                              at == null
+                                ? undefined
+                                : view.state.doc.nodeAt(at - 1)
+                            if (current && isMermaid(current))
+                              void copyImage(current.textContent)
+                          }
+                        : undefined,
+                      copyCode: display.copyText
+                        ? () => {
+                            const at = getPos()
+                            display.copyText?.(
+                              at == null
+                                ? ''
+                                : (view.state.doc.nodeAt(at - 1)?.textContent ??
+                                    ''),
+                            )
+                          }
+                        : undefined,
+                    }),
+                  {
+                    side: -1,
+                    key: `mermaid-menu:${tracked.id}`,
+                    ignoreSelection: true,
+                    stopEvent: () => true,
+                    destroy: (dom) =>
+                      (
+                        dom as HTMLElement & { cleanup?: () => void }
+                      ).cleanup?.(),
+                  },
+                ),
+              )
             widgets.push(
               Decoration.widget(
                 pos + node.nodeSize,
