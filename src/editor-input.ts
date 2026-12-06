@@ -51,7 +51,7 @@ export function liftQuote(
 // Backspace after an input rule takes it back; the quote and list handlers would otherwise lift or join the rule's block.
 export const undoTypedRule = $prose(() => keymap({ Backspace: undoInputRule }))
 
-// The preset leaves Backspace at a quote's or callout's first block alone or joins upward; it leaves the quote instead. A callout's only block stays while it holds text, since lifting it would remove the title.
+// preset-commonmark 7.22.3 binds no Backspace in a quote, so ProseMirror joins upward; leave the quote instead. A callout's only block stays while it holds text, since lifting it would remove the title.
 export const quoteBackspace = $prose(() =>
   keymap({
     Backspace: (state, dispatch) => {
@@ -119,7 +119,7 @@ export const lazyTagEnter = $prose(() =>
   }),
 )
 
-// The preset's Enter in an empty callout block splits the callout and repeats its header; add a paragraph instead and leave only from the last block.
+// The default Enter in an empty callout block splits the callout and repeats its header; add a paragraph instead and leave only from the last block.
 export const calloutEnter = $prose(() =>
   keymap({
     Enter: (state, dispatch) => {
@@ -204,7 +204,7 @@ export const taskItemEnter = $prose(() =>
   }),
 )
 
-// The preset lifts only an item's first line, which cannot leave while the item holds more: lift the whole item, and a nested list joins the items that followed.
+// preset-commonmark 7.22.3 only joins backward from an item's first line, which cannot leave while the item holds more: lift the whole item, and a nested list joins the items that followed.
 export const listItemBackspace = $prose(() =>
   keymap({
     Backspace: (state, dispatch) => {
