@@ -823,7 +823,7 @@ const imageWriter: MilkdownPlugin = (ctx) => async () => {
   })
 }
 
-// The preset drops the final empty paragraph, so trailing spacers would shrink on each reload.
+// preset-commonmark 7.22.3 drops a paragraph's final break; this writer keeps it.
 const preserveSpacerParagraphs = paragraphSchema.extendSchema(
   (base) => (ctx) => {
     const schema = base(ctx)
@@ -859,7 +859,7 @@ const preserveSpacerParagraphs = paragraphSchema.extendSchema(
         ...schema.toMarkdown,
         runner(state, node) {
           const last = node.lastChild
-          // The preset drops a final break, but one inside an HTML mark pair is followed by the closing tag.
+          // A final break inside an HTML mark pair is followed by the closing tag, so the paragraph keeps it.
           const beforeTag = last && closesInMark(last)
           if (beforeTag) {
             state.openNode('paragraph')
@@ -881,11 +881,7 @@ const preserveSpacerParagraphs = paragraphSchema.extendSchema(
             state.closeNode()
             return
           }
-          if (node.content.size > 0)
-            return schema.toMarkdown.runner(state, node)
-          state.openNode('paragraph')
-          state.addNode('html', undefined, '<br />')
-          state.closeNode()
+          return schema.toMarkdown.runner(state, node)
         },
       },
     }
@@ -1052,7 +1048,7 @@ type CellToMarkdown = ReturnType<
   ReturnType<Parameters<typeof tableCellSchema.extendSchema>[0]>
 >['toMarkdown']
 
-// The preset drops a cell's final break and a paragraph writes an empty one as `<br />`; both read back differently.
+// preset-gfm 7.22.3 drops the final break of a cell holding one paragraph.
 function cellToMarkdown(base: CellToMarkdown): CellToMarkdown {
   return {
     ...base,
