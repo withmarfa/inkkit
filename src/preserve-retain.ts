@@ -571,6 +571,23 @@ export function retainSource(
       )
     )
       prefix--
+    // Text glued to an address, such as the `)` its source reads past, is part of what the address ends before.
+    else if (
+      prefix > 1 &&
+      before.children[prefix - 1]!.type === 'text' &&
+      !/\s/.test(String(before.children[prefix - 1]!.value)) &&
+      before.children[prefix - 2]!.type === 'link' &&
+      rewrittenAddress(
+        before.type,
+        before.children,
+        prefix - 2,
+        after.children,
+        prefix - 2,
+        source,
+        canonical,
+      )
+    )
+      prefix -= 2
     if (
       suffix &&
       rewrittenAddress(

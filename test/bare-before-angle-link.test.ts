@@ -191,3 +191,75 @@ test('a bare address stays bare when text is pasted after it', async () => {
     }
   })
 })
+
+// A bare address ends where the text after it lets it, so a link pasted directly after that text takes the address into angle brackets.
+test('a link pasted after text glued to a bare address saves both links', async () => {
+  await withEditor(async (session) => {
+    for (const [document, before, glued, href, after = ''] of [
+      [
+        'Go http://old.com/a)b(c)',
+        'Go <http://old.com/a)b(c>',
+        ')',
+        'http://old.com/a)b(c',
+      ],
+      [
+        'Go http://old.com/a.',
+        'Go <http://old.com/a>',
+        '.',
+        'http://old.com/a',
+      ],
+      [
+        'Go http://old.com/a/b.)',
+        'Go <http://old.com/a/b>',
+        '.)',
+        'http://old.com/a/b',
+      ],
+      [
+        'Go http://old.com/a*',
+        'Go <http://old.com/a>',
+        '\\*',
+        'http://old.com/a',
+      ],
+      ['Go ada@old.com.', 'Go <ada@old.com>', '.', 'mailto:ada@old.com'],
+      [
+        '# Go http://old.com/a)b(c)',
+        '# Go <http://old.com/a)b(c>',
+        ')',
+        'http://old.com/a)b(c',
+      ],
+      [
+        '| a |\n| - |\n| Go http://old.com/a) |',
+        '| a |\n| - |\n| Go <http://old.com/a>',
+        ')',
+        'http://old.com/a',
+        ' |',
+      ],
+      [
+        'Go http://old.com/a)b(c)\r\n',
+        'Go <http://old.com/a)b(c>',
+        ')',
+        'http://old.com/a)b(c',
+        '\r\n',
+      ],
+    ] as const) {
+      for (const [paste, written] of [
+        [web('http://example.com'), 'http://example.com'],
+        [web('http://example.com', 'Example'), '[Example](http://example.com)'],
+      ] as const) {
+        const saved = await pasteAfter(session, document, paste)
+        expect(saved).toBe(`${before}${glued}${written}${after}`)
+        reopens(session, saved, [href, 'http://example.com'])
+      }
+    }
+  })
+})
+
+test('text pasted after a glued bare address with a space leaves the address bare', async () => {
+  await withEditor(async (session) => {
+    const saved = await pasteAfter(session, 'Go http://old.com/a)b(c)', {
+      text: ' more',
+      html: '',
+    })
+    expect(saved).toBe('Go <http://old.com/a)b(c>) more')
+  })
+})

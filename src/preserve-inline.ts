@@ -106,6 +106,7 @@ function runOffsets(
       decoded: string
       offsets: number[]
       links: Array<[number, number]>
+      bare: Set<number>
       breaks: Set<number>
       tokens: Map<number, string>
     }
@@ -113,6 +114,7 @@ function runOffsets(
   let decoded = ''
   const offsets = [from]
   const links: Array<[number, number]> = []
+  const bare = new Set<number>()
   const breaks = new Set<number>()
   const tokens = new Map<number, string>()
   let at = from
@@ -131,6 +133,7 @@ function runOffsets(
     const angle = label !== undefined && raw === `<${label}>`
     if (label !== undefined && (raw === label || angle)) {
       links.push([decoded.length, decoded.length + label.length])
+      if (!angle) bare.add(decoded.length)
       decoded += label
       for (let index = 1; index <= label.length; index++)
         offsets.push(
@@ -154,7 +157,9 @@ function runOffsets(
     afterBreak = node.type === 'break'
     at = end
   }
-  return at === to ? { decoded, offsets, links, breaks, tokens } : undefined
+  return at === to
+    ? { decoded, offsets, links, bare, breaks, tokens }
+    : undefined
 }
 
 // The edit, widened to the inline syntax it touches, is written as the canonical writer writes it: kept escapes or delimiters could change how new neighbours read.
@@ -243,6 +248,16 @@ export function retainRun(
         widened = true
       }
     }
+    // A bare address ends where what follows it lets it, so text glued to it that an edit follows takes the address into the edit.
+    for (const [start, end] of old.links)
+      if (
+        old.bare.has(start) &&
+        end < prefix &&
+        !/\s/.test(a.slice(end, prefix))
+      ) {
+        prefix = start
+        widened = true
+      }
     for (const [links, length] of [
       [old.links, a.length],
       [now.links, b.length],
