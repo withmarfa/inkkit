@@ -450,7 +450,8 @@ const labelGroups = [
   },
   {
     title: 'Files and images',
-    about: 'File cards and image resizing.',
+    about:
+      'File cards, image resizing, and the text copies and prints write for files and images.',
     match: /^(file|image)/,
   },
   {

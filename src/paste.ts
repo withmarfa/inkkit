@@ -966,7 +966,7 @@ function visibleContent(ctx: Ctx, html: string): DocumentFragment {
     'figure[data-inkkit-mermaid]',
   )) {
     const source = diagram.getAttribute('data-inkkit-mermaid') ?? ''
-    // The source is taken only from a figure holding just the diagram image that shows it as its text alternative; otherwise the figure imports as what it shows.
+    // The source is taken only from a figure holding just the diagram image, marked as InkKit's or showing the source as its text alternative; otherwise the figure imports as what it shows.
     const image = diagram.querySelector(':scope > img')
     if (
       source.length > 30000 ||

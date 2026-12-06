@@ -495,7 +495,7 @@ export interface ViewportOptions {
 }
 /** Where `revealTextRange` and `navigateHeading` put their target. */
 export interface RevealOptions {
-  /** `'nearest'` scrolls the least that shows the target. `'start'` puts the top of the target's first line at the top of the visible area that `setViewport` describes, plus `margin`, and scrolls to the end of the document when it cannot scroll that far. */
+  /** `'nearest'` scrolls the least that shows the target. `'start'` puts the top of the target's first line at the top of the visible area that `setViewport` describes, plus `margin`, and scrolls to the end of the document when it cannot scroll that far. Defaults to `'nearest'`. */
   align?: 'nearest' | 'start'
   /** CSS pixels, not negative, between the top of the visible area and the target with `align: 'start'`. Defaults to 0. */
   margin?: number
@@ -552,7 +552,7 @@ export interface EditorLabels {
   /** The fold button of a folded heading, followed by the heading's text in its accessible name. */
   unfoldHeading: string
   diagramRendering: string
-  /** Prefix shown before the renderer's diagnostic message. */
+  /** Prefix shown, and written into a copy, before the renderer's diagnostic message. */
   diagramUnavailable: string
   /** Prefix followed by the authored footnote label. */
   footnote: string
@@ -588,13 +588,13 @@ export interface EditorLabels {
   diagramErrorAnnouncement?: string
   /** Name of an image that has no alt text, in copied and printed text. */
   imageFallbackName?: string
-  /** Copied text for an image that cannot be exported. `{alt}` is the image's alt text. */
+  /** Copied text for an image that cannot be exported, and the text a pasted image that cannot be imported leaves in the document. `{alt}` is the image's alt text. */
   imageUnavailable?: string
   /** Alt text of a copied diagram image. `{source}` is the diagram source. */
   diagramImageAlt?: string
   /** Alt text of a printed diagram image. */
   printedDiagramAlt?: string
-  /** Printed message for a diagram that cannot be drawn, when the renderer gives no message.*/
+  /** Printed message for a diagram that cannot be drawn, when the renderer gives no message. */
   diagramNotRendered?: string
   /** Printed sentence that follows a diagram's failure message. */
   diagramSourcePrinted?: string
@@ -652,9 +652,9 @@ export interface TableOptions {
   columns?: number
   /** `sortRows`: zero-based. Defaults to the column of the selection. */
   column?: number
-  /** `sortRows`. */
+  /** `sortRows`. Defaults to `ascending`. */
   order?: 'ascending' | 'descending'
-  /** `sortRows`. */
+  /** `sortRows`. Defaults to `text`. */
   comparison?: 'text' | 'number'
 }
 
