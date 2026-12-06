@@ -268,6 +268,17 @@ test('a link pasted after an email address and a full stop saves both links', as
   })
 })
 
+test('Markdown pasted after asterisks glued to a bare address saves the address in brackets', async () => {
+  await withEditor(async (session) => {
+    atEnd(session, 'Go http://old.com/a.**b**')
+    await session.editor.paste({ text: '*zz*', markdown: '*zz*' })
+    expect(session.errors).toEqual([])
+    const saved = session.editor.snapshot().text
+    expect(saved).toBe('Go <http://old.com/a.**b>\\*\\**zz*')
+    reopens(session, saved, ['http://old.com/a.**b'])
+  })
+})
+
 test('text pasted with a leading space after text glued to a bare address saves as before', async () => {
   await withEditor(async (session) => {
     const saved = await pasteAfter(session, 'Go http://old.com/a)b(c)', {
