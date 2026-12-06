@@ -132,7 +132,7 @@ test('diagram status uses labels and retains diagnostics as plain text', async (
     await vi.waitFor(() =>
       expect(preview.textContent).toContain('Unavailable:'),
     )
-    expect(preview.getAttribute('role')).toBe('status')
+    expect(preview.hasAttribute('role')).toBe(false)
     expect(instance.editor.snapshot().dirty).toBe(false)
   } finally {
     await instance.destroy()

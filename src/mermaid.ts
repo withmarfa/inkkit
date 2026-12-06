@@ -152,6 +152,18 @@ export async function diagramImage(
   }
 }
 
+const announceDelay = 600
+let regionCount = 0
+
+// A parser diagnostic can end with lines of dashes and a caret that point at the fault; read aloud they are noise.
+function readableDiagnostic(message: string): string {
+  return message
+    .split('\n')
+    .filter((line) => !/^[\s\-^]+$/.test(line))
+    .join('\n')
+    .trim()
+}
+
 interface PreviewJob {
   element: HTMLElement
   source: string
@@ -166,6 +178,50 @@ export function mermaidPreview(
 ) {
   return $prose((ctx) => {
     const jobs = new Set<PreviewJob>()
+    const diagnostics = new WeakMap<HTMLElement, string>()
+    const regions: HTMLElement[] = []
+    let announceTimer: ReturnType<typeof setTimeout> | undefined
+    let host: HTMLElement | null | undefined
+    // Previews are replaced on every edit, so announcements wait for a pause in activity and then follow the previews that remain.
+    const announce = () => {
+      announceTimer = undefined
+      const parent = host
+      if (!parent || stopped) return
+      const previews = [
+        ...parent.querySelectorAll<HTMLElement>('.inkkit-mermaid-preview'),
+      ]
+      while (regions.length > previews.length) regions.pop()!.remove()
+      previews.forEach((preview, index) => {
+        let region = regions[index]
+        if (!region) {
+          region = document.createElement('div')
+          region.className = 'inkkit-diagram-status'
+          region.setAttribute('role', 'status')
+          region.setAttribute('aria-live', 'polite')
+          const detail = document.createElement('span')
+          detail.id = `inkkit-diagram-status-${++regionCount}`
+          region.append(document.createElement('span'), detail)
+          parent.append(region)
+          regions[index] = region
+        }
+        const [label, detail] = region.children as unknown as HTMLElement[]
+        if (preview.dataset.state === 'error') {
+          label!.textContent = editorLabels(ctx).diagramErrorAnnouncement
+          detail!.textContent = readableDiagnostic(
+            diagnostics.get(preview) ?? '',
+          )
+          region.setAttribute('aria-describedby', detail!.id)
+        } else if (preview.dataset.state === 'ready') {
+          label!.textContent = ''
+          detail!.textContent = ''
+          region.removeAttribute('aria-describedby')
+        }
+      })
+    }
+    const settle = () => {
+      if (announceTimer !== undefined) clearTimeout(announceTimer)
+      announceTimer = setTimeout(announce, announceDelay)
+    }
     let timer: ReturnType<typeof setTimeout> | undefined
     let stopped = false
     let viewGeneration = 0
@@ -192,6 +248,7 @@ export function mermaidPreview(
             if (!job.active || stopped) return
             job.element.innerHTML = themedDiagram(svg)
             job.element.dataset.state = 'ready'
+            settle()
           },
           (error: unknown) => {
             if (!job.active || stopped) return
@@ -199,8 +256,10 @@ export function mermaidPreview(
               error instanceof Error
                 ? error.message
                 : 'The diagram could not be rendered.'
+            diagnostics.set(job.element, message)
             job.element.textContent = `${editorLabels(ctx).diagramUnavailable} ${message}`
             job.element.dataset.state = 'error'
+            settle()
             onError(
               new InkKitError('diagram-unavailable', message, { cause: error }),
             )
@@ -229,6 +288,7 @@ export function mermaidPreview(
       view: (view) => {
         const generation = ++viewGeneration
         stopped = false
+        host = view.dom.parentElement
         document.addEventListener('visibilitychange', schedule)
         store.reconcile(view.state.doc)
         schedule()
@@ -241,11 +301,14 @@ export function mermaidPreview(
             stopped = true
             if (timer !== undefined) clearTimeout(timer)
             timer = undefined
+            if (announceTimer !== undefined) clearTimeout(announceTimer)
+            announceTimer = undefined
             document.removeEventListener('visibilitychange', schedule)
             // ProseMirror recreates plugin views after updating document widgets; keep those widgets' jobs when this plugin is immediately rebound.
             queueMicrotask(() => {
               if (generation !== viewGeneration || !stopped) return
               observer?.disconnect()
+              while (regions.length) regions.pop()!.remove()
               for (const job of jobs) job.active = false
               jobs.clear()
             })
@@ -266,8 +329,6 @@ export function mermaidPreview(
                   preview.className = 'inkkit-mermaid-preview'
                   preview.contentEditable = 'false'
                   preview.textContent = editorLabels(ctx).diagramRendering
-                  preview.setAttribute('role', 'status')
-                  preview.setAttribute('aria-live', 'polite')
                   const job: PreviewJob = {
                     element: preview,
                     source,
@@ -279,10 +340,12 @@ export function mermaidPreview(
                   ;(preview as HTMLElement & { cancel?: () => void }).cancel =
                     () => {
                       job.active = false
+                      settle()
                       jobs.delete(job)
                       observer?.unobserve(preview)
                     }
                   observer?.observe(preview)
+                  settle()
                   schedule()
                   return preview
                 },
