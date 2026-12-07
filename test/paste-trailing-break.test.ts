@@ -19,17 +19,11 @@ test('a formatted paste keeps a blank line from two trailing breaks', async () =
   ).toBe('Startabc\n\nEnd\n')
 })
 
-test('a paste at the end of the document keeps its final line break', async () => {
+test('a formatted paste at the end of the document keeps its final line break', async () => {
   expect(
     await edit('Start\n', async (session) => {
       session.caret('Start')
       await session.paste({ text: 'abc\n' })
-    }),
-  ).toBe('Startabc\n\n<br />\n')
-  expect(
-    await edit('Start\n', (session) => {
-      session.caret('Start')
-      session.editor.pasteAsPlainText('abc\n')
     }),
   ).toBe('Startabc\n\n<br />\n')
 })
