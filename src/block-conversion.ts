@@ -216,6 +216,10 @@ function endsOf(node: ProseNode): readonly number[] {
   return ends
 }
 
+export function childEndOffsets(node: ProseNode): readonly number[] {
+  return endsOf(node)
+}
+
 export function topChildEnds(doc: ProseNode): readonly number[] {
   return endsOf(doc)
 }
@@ -235,9 +239,11 @@ function textblockAt(
   node: ProseNode,
   start: number,
   pos: number,
+  knownSize?: number,
 ): { from: number; to: number } | undefined {
+  const size = knownSize ?? node.nodeSize
   if (node.isTextblock) {
-    const end = start + node.nodeSize
+    const end = start + size
     return start < pos && end >= pos ? { from: start, to: end } : undefined
   }
   if (node.isLeaf || !node.childCount) return
@@ -245,8 +251,14 @@ function textblockAt(
   const content = start + 1
   const index = childOverlapping(ends, pos - content)
   if (index >= ends.length) return
-  const childStart = content + (index === 0 ? 0 : ends[index - 1]!)
-  return textblockAt(node.child(index), childStart, pos)
+  const previous = index === 0 ? 0 : ends[index - 1]!
+  const childStart = content + previous
+  return textblockAt(
+    node.child(index),
+    childStart,
+    pos,
+    ends[index]! - previous,
+  )
 }
 
 export function textblockBounds(

@@ -147,26 +147,29 @@ test('moving past the end of a link drops its address', () =>
 
 test('a one-character change inside a long quote does not read every paragraph', () =>
   withFacade(
-    Array.from({ length: 200 }, (_, index) => `> Paragraph ${index}.`).join(
+    Array.from({ length: 199 }, (_, index) => `> Paragraph ${index}.`).join(
       '\n>\n',
-    ),
+    ) + '\n>\n> Paragraph 199. **x**',
     (editor) => {
       const view = ctxOf(editor).get(editorViewCtx)
       const doc = view.state.doc
       let start = 0
-      let finish = 0
+      let plainEnd = 0
+      let boldEnd = 0
       doc.descendants((node, pos) => {
-        if (node.type.name !== 'paragraph') return
-        if (!start) start = pos + 1
-        finish = pos + node.nodeSize - 1
+        if (node.type.name === 'paragraph' && !start) start = pos + 1
+        if (!node.isText) return
+        if (node.marks.some((mark) => mark.type.name === 'strong'))
+          boldEnd = pos + node.nodeSize
+        else if (node.text?.includes('Paragraph 199'))
+          plainEnd = pos + node.nodeSize
       })
-      expect(finish).toBeGreaterThan(start)
+      expect(boldEnd).toBeGreaterThan(plainEnd)
+      expect(plainEnd).toBeGreaterThan(start)
       view.dispatch(
-        view.state.tr.setSelection(
-          TextSelection.create(doc, start, finish - 1),
-        ),
+        view.state.tr.setSelection(TextSelection.create(doc, start, plainEnd)),
       )
-      editor.commandState()
+      expect(editor.commandState().caret.marks).not.toContain('bold')
       const prototype = Object.getPrototypeOf(doc) as ProseNode
       const size = Object.getOwnPropertyDescriptor(prototype, 'nodeSize')
       let paragraphs = 0
@@ -180,10 +183,11 @@ test('a one-character change inside a long quote does not read every paragraph',
       })
       try {
         view.dispatch(
-          view.state.tr.setSelection(TextSelection.create(doc, start, finish)),
+          view.state.tr.setSelection(TextSelection.create(doc, start, boldEnd)),
         )
         paragraphs = 0
-        editor.commandState()
+        const reported = editor.commandState()
+        expect(reported.caret.marks).toContain('bold')
         expect(paragraphs).toBeLessThan(10)
       } finally {
         Object.defineProperty(prototype, 'nodeSize', size!)

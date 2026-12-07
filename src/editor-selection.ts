@@ -10,7 +10,11 @@ import {
   type ResolvedPos,
 } from '@milkdown/kit/prose/model'
 import { GapCursor } from '@milkdown/kit/prose/gapcursor'
-import { childOverlapping, topChildEnds } from './block-conversion'
+import {
+  childEndOffsets,
+  childOverlapping,
+  topChildEnds,
+} from './block-conversion'
 import { isImageBlock } from './image-blocks'
 import { InkKitError } from './types'
 import type { Mark, Block, CaretState } from './editor-host-input'
@@ -139,12 +143,17 @@ function firstLink(
       if (mark) return { at: pos, href: mark.attrs.href as string }
     }
     if (node.isLeaf) return
-    let childPos = pos + 1
-    for (let index = 0; index < node.childCount; index++) {
+    const ends = childEndOffsets(node)
+    const content = pos + 1
+    for (
+      let index = childOverlapping(ends, Math.max(0, from - content));
+      index < ends.length;
+      index++
+    ) {
+      const childPos = content + (index === 0 ? 0 : ends[index - 1]!)
       if (childPos >= to) return
       const found = under(node.child(index), childPos)
       if (found) return found
-      childPos += node.child(index).nodeSize
     }
   }
   const ends = topChildEnds(doc)
@@ -166,8 +175,8 @@ function adjustSlice(
   counts: Map<string, number>,
   link: { at: number | null; href: string | undefined; lost: boolean },
 ): void {
-  const adjust = (node: ProseNode, pos: number): void => {
-    const size = node.nodeSize
+  const adjust = (node: ProseNode, pos: number, knownSize?: number): void => {
+    const size = knownSize ?? node.nodeSize
     if (pos >= sliceTo || pos + size <= sliceFrom) return
     const was = overlaps(pos, size, previous.from, previous.to)
     const now = overlaps(pos, size, from, to)
@@ -186,11 +195,17 @@ function adjustSlice(
         if (!now && pos === link.at) link.lost = true
       }
     if (node.isLeaf) return
-    let childPos = pos + 1
-    for (let index = 0; index < node.childCount; index++) {
+    const ends = childEndOffsets(node)
+    const content = pos + 1
+    for (
+      let index = childOverlapping(ends, Math.max(0, sliceFrom - content));
+      index < ends.length;
+      index++
+    ) {
+      const previous = index === 0 ? 0 : ends[index - 1]!
+      const childPos = content + previous
       if (childPos >= sliceTo) return
-      adjust(node.child(index), childPos)
-      childPos += node.child(index).nodeSize
+      adjust(node.child(index), childPos, ends[index]! - previous)
     }
   }
   const ends = topChildEnds(doc)
@@ -277,18 +292,21 @@ function markCensus(doc: ProseNode, from: number, to: number): MarkCensus {
 
 function inlineContaining(doc: ProseNode, point: number): Edge | undefined {
   if (point <= 0) return
-  const under = (node: ProseNode, pos: number): Edge | undefined => {
-    const edge = { from: pos, to: pos + node.nodeSize }
+  const under = (
+    node: ProseNode,
+    pos: number,
+    knownSize?: number,
+  ): Edge | undefined => {
+    const size = knownSize ?? node.nodeSize
+    const edge = { from: pos, to: pos + size }
     if (node.isInline && edge.from < point && point <= edge.to) return edge
     if (node.isLeaf) return
-    let childPos = pos + 1
-    for (let index = 0; index < node.childCount; index++) {
-      if (childPos >= point) return
-      const child = node.child(index)
-      const end = childPos + child.nodeSize
-      if (childPos < point && end >= point) return under(child, childPos)
-      childPos = end
-    }
+    const ends = childEndOffsets(node)
+    const content = pos + 1
+    const index = childOverlapping(ends, Math.max(0, point - content))
+    if (index >= ends.length) return
+    const previous = index === 0 ? 0 : ends[index - 1]!
+    return under(node.child(index), content + previous, ends[index]! - previous)
   }
   const ends = topChildEnds(doc)
   const index = childOverlapping(ends, point - 1)
