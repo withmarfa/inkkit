@@ -27,7 +27,16 @@ interface LocatedDefinition {
   pos: number
 }
 
+const definitionCache = new WeakMap<
+  ProseNode,
+  Map<string, Map<string, LocatedDefinition>>
+>()
+
 function definitions(doc: ProseNode, type: string) {
+  let byType = definitionCache.get(doc)
+  if (!byType) definitionCache.set(doc, (byType = new Map()))
+  const cached = byType.get(type)
+  if (cached) return cached
   const found = new Map<string, LocatedDefinition>()
   doc.descendants((node, pos) => {
     if (node.type.name !== type) return true
@@ -35,6 +44,7 @@ function definitions(doc: ProseNode, type: string) {
     if (!found.has(identifier)) found.set(identifier, { node, pos })
     return false
   })
+  byType.set(type, found)
   return found
 }
 

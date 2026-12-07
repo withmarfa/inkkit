@@ -200,6 +200,189 @@ export function convertTextblocks(
   return targets.length > 0
 }
 
+// In prosemirror-model 1.25.12, returning false from nodesBetween skips descendants but still visits siblings.
+const childEnds = new WeakMap<ProseNode, number[]>()
+
+function endsOf(node: ProseNode): readonly number[] {
+  const cached = childEnds.get(node)
+  if (cached) return cached
+  const ends: number[] = []
+  let pos = 0
+  for (let index = 0; index < node.childCount; index++) {
+    pos += node.child(index).nodeSize
+    ends.push(pos)
+  }
+  childEnds.set(node, ends)
+  return ends
+}
+
+export function childEndOffsets(node: ProseNode): readonly number[] {
+  return endsOf(node)
+}
+
+export function topChildEnds(doc: ProseNode): readonly number[] {
+  return endsOf(doc)
+}
+
+export function childOverlapping(ends: readonly number[], pos: number): number {
+  let low = 0
+  let high = ends.length
+  while (low < high) {
+    const middle = (low + high) >> 1
+    if (ends[middle]! <= pos) low = middle + 1
+    else high = middle
+  }
+  return low
+}
+
+function textblockAt(
+  node: ProseNode,
+  start: number,
+  pos: number,
+  knownSize?: number,
+): { from: number; to: number } | undefined {
+  const size = knownSize ?? node.nodeSize
+  if (node.isTextblock) {
+    const end = start + size
+    return start < pos && end >= pos ? { from: start, to: end } : undefined
+  }
+  if (node.isLeaf || !node.childCount) return
+  const ends = endsOf(node)
+  const content = start + 1
+  // The exclusive end still belongs to the child that stops there, so search one position earlier.
+  const index = childOverlapping(ends, pos - content - 1)
+  if (index >= ends.length) return
+  const previous = index === 0 ? 0 : ends[index - 1]!
+  const childStart = content + previous
+  return textblockAt(
+    node.child(index),
+    childStart,
+    pos,
+    ends[index]! - previous,
+  )
+}
+
+export function textblockBounds(
+  doc: ProseNode,
+  pos: number,
+): { from: number; to: number } | undefined {
+  if (pos <= 0) return
+  const ends = endsOf(doc)
+  const index = childOverlapping(ends, pos - 1)
+  if (index >= ends.length) return
+  const from = index === 0 ? 0 : ends[index - 1]!
+  return textblockAt(doc.child(index), from, pos)
+}
+
+export function findTextblock(
+  doc: ProseNode,
+  from: number,
+  to: number,
+  test: (node: ProseNode, pos: number) => boolean,
+): number | undefined {
+  const scan = (node: ProseNode, contentStart: number): number | undefined => {
+    const ends = endsOf(node)
+    for (let index = 0; index < ends.length; index++) {
+      const pos = contentStart + (index === 0 ? 0 : ends[index - 1]!)
+      const end = contentStart + ends[index]!
+      if (pos >= to) return
+      if (end <= from) continue
+      const child = node.child(index)
+      if (child.isTextblock) {
+        if (test(child, pos)) return pos
+      } else if (child.content.size) {
+        const nested = scan(child, pos + 1)
+        if (nested != null) return nested
+      }
+      if (end >= to) return
+    }
+  }
+  const ends = topChildEnds(doc)
+  for (let index = childOverlapping(ends, from); index < ends.length; index++) {
+    const pos = index === 0 ? 0 : ends[index - 1]!
+    const end = ends[index]!
+    if (pos >= to) return undefined
+    if (end <= from) continue
+    const child = doc.child(index)
+    if (child.isTextblock) {
+      if (test(child, pos)) return pos
+    } else if (child.content.size) {
+      const nested = scan(child, pos + 1)
+      if (nested != null) return nested
+    }
+    if (end >= to) return undefined
+  }
+  return undefined
+}
+
+interface BlockAnswer {
+  key: string
+  from: number
+  to: number
+  answer: boolean
+  witness: number | null
+}
+
+const blockAnswers = new WeakMap<ProseNode, BlockAnswer[]>()
+
+function textblocksCanChange(
+  doc: ProseNode,
+  from: number,
+  to: number,
+  type: NodeType,
+  attrs: Attrs | null,
+): boolean {
+  const key = `${type.name}:${attrs ? JSON.stringify(attrs) : ''}`
+  const stored = blockAnswers.get(doc) ?? []
+  const previous = stored.find((item) => item.key === key)
+  const test = (node: ProseNode, pos: number) =>
+    !node.hasMarkup(type, attrs ?? undefined) && changeable(doc, pos, type)
+  const save = (answer: boolean, at: number | null): boolean => {
+    const witness =
+      at == null || to <= from ? null : Math.min(Math.max(at, from), to - 1)
+    const next = { key, from, to, answer, witness }
+    const rest = stored.filter((item) => item.key !== key)
+    blockAnswers.set(doc, [...rest, next])
+    return answer
+  }
+  if (previous && previous.from === from && previous.to === to)
+    return previous.answer
+  const oneEnd =
+    previous &&
+    ((previous.from === from && previous.to !== to) ||
+      (previous.to === to && previous.from !== from))
+  if (previous && oneEnd) {
+    if (
+      previous.answer &&
+      previous.witness != null &&
+      previous.witness >= from &&
+      previous.witness < to
+    )
+      return save(true, previous.witness)
+    if (!previous.answer && from >= previous.from && to <= previous.to)
+      return save(false, null)
+    if (!previous.answer) {
+      const sliceFrom = previous.from === from ? previous.to : from
+      const sliceTo = previous.from === from ? to : previous.from
+      const held = textblockBounds(doc, Math.min(previous.from, previous.to))
+      const other = textblockBounds(doc, Math.max(previous.from, previous.to))
+      const moved = previous.from === from ? to : from
+      const block = previous.from === from ? other : held
+      if (block && moved > block.from && moved <= block.to)
+        return save(false, null)
+      const witness = findTextblock(
+        doc,
+        Math.min(sliceFrom, sliceTo),
+        Math.max(sliceFrom, sliceTo),
+        test,
+      )
+      return save(witness != null, witness ?? null)
+    }
+  }
+  const witness = findTextblock(doc, from, to, test)
+  return save(witness != null, witness ?? null)
+}
+
 export function setTextblockType(
   ctx: Ctx,
   type: NodeType,
@@ -210,14 +393,24 @@ export function setTextblockType(
     let applicable = false
     for (const { $from, $to } of state.selection.ranges) {
       if (!dispatch) {
-        state.doc.nodesBetween($from.pos, $to.pos, (node, pos) => {
-          if (applicable || !node.isTextblock) return !applicable
-          applicable =
-            !node.hasMarkup(type, attrs ?? undefined) &&
-            changeable(state.doc, pos, type)
-          return false
-        })
-      } else if (convertTextblocks(ctx, tr, $from.pos, $to.pos, type, attrs))
+        if (applicable) break
+        applicable = textblocksCanChange(
+          state.doc,
+          $from.pos,
+          $to.pos,
+          type,
+          attrs,
+        )
+      } else if (
+        convertTextblocks(
+          ctx,
+          tr,
+          tr.mapping.map($from.pos, 1),
+          tr.mapping.map($to.pos, -1),
+          type,
+          attrs,
+        )
+      )
         applicable = true
     }
     if (applicable && dispatch) dispatch(tr.scrollIntoView())

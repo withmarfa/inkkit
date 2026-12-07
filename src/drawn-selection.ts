@@ -167,12 +167,59 @@ function clipTo(
   return clipped
 }
 
+interface Coverage {
+  doc: EditorView['state']['doc']
+  first: number
+  end: number
+  from: number
+  to: number
+}
+
+function visibleBand(
+  view: EditorView,
+): { top: number; bottom: number } | undefined {
+  const win = view.dom.ownerDocument.defaultView
+  if (!win) return undefined
+  const margin = win.innerHeight
+  return { top: -margin, bottom: win.innerHeight + margin }
+}
+
+function windowEdges(
+  view: EditorView,
+  first: number,
+  end: number,
+): { from: number; to: number } | undefined {
+  const children = view.dom.children
+  const start = children[first]
+  if (!start || first >= end) return undefined
+  try {
+    const from = view.posAtDOM(start, 0)
+    const to =
+      end < children.length
+        ? view.posAtDOM(children[end]!, 0)
+        : view.state.doc.content.size
+    return to < from ? undefined : { from, to }
+  } catch {
+    return undefined
+  }
+}
+
 export class SelectionLayer {
   private readonly layer: HTMLElement
   private ranges: Range[] = []
   private frame = 0
   private readonly resize: ResizeObserver | undefined
   private readonly doc: Document
+  private coverage: Coverage | undefined
+  private edges:
+    | {
+        doc: Coverage['doc']
+        first: number
+        end: number
+        from: number
+        to: number
+      }
+    | undefined
 
   constructor(
     private readonly view: EditorView,
@@ -212,7 +259,52 @@ export class SelectionLayer {
 
   clear(): void {
     this.ranges = []
+    this.coverage = undefined
+    this.edges = undefined
     this.layer.replaceChildren()
+  }
+
+  hold(ranges: Range[]): void {
+    this.ranges = ranges
+  }
+
+  reuse(view: EditorView): boolean {
+    const saved = this.coverage
+    if (!saved || saved.doc !== view.state.doc) return false
+    const band = visibleBand(view)
+    if (!band) return false
+    const reached = blocksReaching(view.dom, band.top, band.bottom)
+    if (
+      reached.first !== saved.first ||
+      reached.end !== saved.end ||
+      reached.first >= reached.end
+    )
+      return false
+    if (
+      this.edges?.doc !== view.state.doc ||
+      this.edges.first !== reached.first ||
+      this.edges.end !== reached.end
+    ) {
+      const edges = windowEdges(view, reached.first, reached.end)
+      if (!edges) return false
+      this.edges = {
+        doc: view.state.doc,
+        first: reached.first,
+        end: reached.end,
+        ...edges,
+      }
+    }
+    const { from, to, empty } = view.state.selection
+    if (
+      empty ||
+      saved.from > this.edges.from ||
+      saved.to < this.edges.to ||
+      from > this.edges.from ||
+      to < this.edges.to
+    )
+      return false
+    this.coverage = { ...saved, from, to }
+    return true
   }
 
   private render(): Range[] {
@@ -245,6 +337,13 @@ export class SelectionLayer {
     const pieces: Piece[] = []
     const fallback: Range[] = []
     const reached = blocksReaching(this.view.dom, visibleTop, visibleBottom)
+    this.coverage = {
+      doc: this.view.state.doc,
+      first: reached.first,
+      end: reached.end,
+      from: this.view.state.selection.from,
+      to: this.view.state.selection.to,
+    }
     for (const selected of this.ranges) {
       const range = clipTo(selected, this.view.dom, reached)
       if (!range) continue

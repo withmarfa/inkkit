@@ -409,7 +409,7 @@ The touch path, where the engine highlight is used instead of drawn bars, still 
 Reproduce with:
 
 ```sh
-INKKIT_MEASURE=out.json INKKIT_MEASURE_RUNS=3 node scripts/test-browser.mjs --project=chromium --project=webkit scripts/measure-browser/drawn-selection.spec.ts
+INKKIT_MEASURE=out.json INKKIT_MEASURE_RUNS=3 node scripts/test-browser.mjs --config=playwright.measure.config.ts --project=chromium --project=webkit scripts/measure-browser/drawn-selection.spec.ts
 ```
 
 Machine: MacBook Pro (Apple M4 Pro) shared with other builds, load average 9 to 18 during both runs, Playwright Chromium and Playwright WebKit. Document: paragraphs of one short sentence, Select All, then 3 samples per figure, median in milliseconds. "Scroll callbacks" is the animation-frame callback time per scroll step, which is where the selection repaint runs. "One character" extends the selection by one character through the editor facade. Shift+Arrow is a trusted key to the next frame and is measured in Chromium only, because this WebKit build raises no selection change for key presses.
@@ -447,6 +447,23 @@ Reproduce with the command above, with `INKKIT_MEASURE_RUNS=3`. Machine: MacBook
 **What this shows.** One-character extension at 20,000 blocks fell from 5.1 s to 88 ms in Chromium and from 10.0 s to 458 ms in WebKit, and Shift+Arrow in Chromium from 2.0 s to 234 ms.
 
 **What is still linear.** The cost is not flat: it still grows by about 5 ms per 1,000 blocks in Chromium and 24 ms in WebKit. A profile of the remaining 88 ms puts the larger share in the browser's own selection update and in the drawn selection's text-piece walk (`textPieces` in `src/drawn-selection.ts`, about 27 ms), with the mark scan in `caretState` behind them. Making those independent of the selection size needs the painter to track only the changed end, which is a larger change, so #542 stays open for it.
+
+## One-character selection, measured again, 7 December 2026
+
+The same harness as the section above, with `INKKIT_MEASURE_RUNS=2` and `INKKIT_MEASURE_SIZES=1000,5000,20000`. MacBook Pro (Apple M4 Pro), macOS 27.0, Playwright Chromium and WebKit, while other work shared the machine. "Before" is `main` at `2cb3911`. "After" reuses mark counts and block-type availability across selection changes, caches code controls and reference definitions, and reuses drawn bars when the visible blocks stay covered. The table gives medians in milliseconds.
+
+| Blocks | Engine   | One character, before / after | Shift+Arrow, before / after |
+| -----: | -------- | ----------------------------: | --------------------------: |
+|  1,000 | Chromium |                       17 / 16 |                     41 / 38 |
+|  5,000 | Chromium |                       20 / 17 |                     70 / 68 |
+| 20,000 | Chromium |                       85 / 79 |                   227 / 244 |
+|  1,000 | WebKit   |                       25 / 23 |                         n/a |
+|  5,000 | WebKit   |                      104 / 99 |                         n/a |
+| 20,000 | WebKit   |                     473 / 411 |                         n/a |
+
+Scroll callbacks stayed at 1 to 2 ms in both engines, at every size, before and after.
+
+At 20,000 blocks, the one-character operation took 79 ms in Chromium and 411 ms in WebKit. Chromium's Shift+Arrow median rose from 227 to 244 ms. In a separate measurement on a plain contenteditable with the same paragraphs, collapsing and extending the DOM selection through the next frame took about 16 ms in Chromium at every size and 16, 37 and 157 ms in WebKit at 1,000, 5,000 and 20,000 blocks. These measurements do not isolate the cost of the DOM selection update inside InkKit. `Selection.modify` moved the end by one character in Chromium and left it in place in this WebKit. #542 stays open because selection latency still grows with document size.
 
 ## Source input re-measured, 4 December 2026
 
