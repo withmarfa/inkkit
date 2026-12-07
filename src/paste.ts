@@ -778,7 +778,13 @@ export class PasteController {
               source == null
                 ? slice
                 : withEdgeSpaces(
-                    slice,
+                    withTrailingBreaks(
+                      slice,
+                      source,
+                      schema,
+                      view.state.doc.resolve(anchor.to).parentOffset <
+                        view.state.doc.resolve(anchor.to).parent.content.size,
+                    ),
                     source,
                     view.state.doc.resolve(anchor.from),
                     view.state.doc.resolve(anchor.to),
@@ -1083,6 +1089,52 @@ function joinable(content: Fragment): Slice {
     node?.type.name === 'paragraph' ? 1 : 0
   return new Slice(content, open(content.firstChild), open(content.lastChild))
 }
+function trailingNewlines(source: string): number {
+  const normalized = source.replace(/\r\n?/g, '\n')
+  let count = 0
+  for (
+    let index = normalized.length - 1;
+    index >= 0 && normalized[index] === '\n';
+    index--
+  )
+    count++
+  return count
+}
+
+// A trailing newline is not a block, so the parser drops it. One newline in the middle of a paragraph is a soft break. A further newline, or a newline at the end of the paragraph, closes the paragraph so the saved text can reopen.
+function withTrailingBreaks(
+  slice: Slice,
+  source: string,
+  schema: Schema,
+  follows: boolean,
+): Slice {
+  const count = trailingNewlines(source)
+  if (!count) return slice
+  const last = slice.content.lastChild
+  if (last && last.type.name !== 'paragraph') return slice
+  if (last && follows && count === 1) {
+    const br = schema.nodes.hardbreak!.create({ isInline: true })
+    return new Slice(
+      slice.content.replaceChild(
+        slice.content.childCount - 1,
+        last.copy(last.content.append(Fragment.from(br))),
+      ),
+      slice.openStart,
+      slice.openEnd,
+    )
+  }
+  const blanks = follows ? Math.max(0, count - 2) : count
+  const extras = Array.from({ length: blanks }, () =>
+    schema.nodes.paragraph!.create(),
+  )
+  const content = last
+    ? slice.content.append(Fragment.fromArray(extras))
+    : Fragment.fromArray(
+        extras.length ? extras : [schema.nodes.paragraph!.create()],
+      )
+  return new Slice(content, last ? slice.openStart : 1, 0)
+}
+
 /** Markdown drops edge spaces of a paragraph; keep those beside the caret, drop those beside a line break or on an empty line. */
 function withEdgeSpaces(
   slice: Slice,

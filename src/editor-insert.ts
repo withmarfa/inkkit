@@ -27,17 +27,35 @@ export function insertPlainText(view: EditorView, text: string): void {
     const { from, to } = view.state.selection
     const marks = replacementMarks(view.state, from, to)
     const isHTML = !inHiddenComment && htmlBreakAt(view.state.selection.$from)
-    const lines = text.replace(/\r\n?/g, '\n').split('\n')
-    const children = literalTextNodes(schema, text, marks, isHTML)
-    if (!children.length) {
+    const normalized = text.replace(/\r\n?/g, '\n')
+    const lines = normalized.split('\n')
+    // A newline at the end of the block is an empty paragraph. A hard break there is dropped on save, because CommonMark cannot reopen it.
+    const atEnd =
+      view.state.doc.resolve(to).parentOffset >=
+      view.state.doc.resolve(to).parent.content.size
+    const trailing = atEnd ? (normalized.match(/\n*$/)?.[0].length ?? 0) : 0
+    const body = trailing ? normalized.slice(0, -trailing) : text
+    const children = literalTextNodes(schema, body, marks, isHTML)
+    if (!children.length && !trailing) {
       view.dispatch(view.state.tr.deleteSelection())
       return
     }
-    const paragraph = schema.nodes.paragraph!.create(null, children)
+    const paragraph = schema.nodes.paragraph!.create(
+      null,
+      children.length ? children : undefined,
+    )
+    const fragment = trailing
+      ? Fragment.fromArray([
+          ...(body ? [paragraph] : []),
+          ...Array.from({ length: trailing }, () =>
+            schema.nodes.paragraph!.create(),
+          ),
+        ])
+      : Fragment.from(paragraph)
     const transaction = inHiddenComment
-      ? insertAfterHiddenComment(view.state, Fragment.from(paragraph))
+      ? insertAfterHiddenComment(view.state, fragment)
       : view.state.tr
-          .replaceSelection(new Slice(Fragment.from(paragraph), 1, 1))
+          .replaceSelection(new Slice(fragment, 1, trailing ? 0 : 1))
           .scrollIntoView()
     if (!transaction) return
     const isolated = lines.length > 1
