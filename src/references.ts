@@ -27,7 +27,6 @@ interface LocatedDefinition {
   pos: number
 }
 
-// A selection change keeps the same document object, so the map is reused.
 const definitionCache = new WeakMap<
   ProseNode,
   Map<string, Map<string, LocatedDefinition>>

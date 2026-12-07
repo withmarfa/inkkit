@@ -140,7 +140,6 @@ function markdownAvailability(
   const manager = editor.ctx.get(commandsCtx)
   const check = <T>(key: CmdKey<T>, payload?: T): boolean =>
     formatted && manager.get(key)(payload)(state)
-  // A non-empty selection can take a mark when one text block allows it.
   const mark = <Payload>(
     name: string,
     key: CmdKey<Payload>,

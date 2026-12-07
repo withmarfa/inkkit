@@ -404,11 +404,13 @@ class Painter {
     for (const [view, layer] of this.layers) if (view !== owner) layer.clear()
     const layer = owner && this.layers.get(owner)
     if (owner && layer?.reuse(owner)) {
+      const ranges = selectionRange(owner)
+      layer.hold(ranges)
       this.painted = {
         owner,
         doc: owner.state.doc,
         selection: owner.state.selection,
-        ranges: this.painted?.ranges ?? [],
+        ranges: ranges.map(bounds),
       }
       return
     }

@@ -232,6 +232,62 @@ test('rendering.drawnSelection false keeps the engine highlight', async ({
   expect((await drawn(page)).layer).toBe(false)
 })
 
+test('scrolling past a shrunk selection does not paint the dropped blocks', async ({
+  page,
+  openFixture,
+}) => {
+  await openFixture('everyday')
+  const blocks = 80
+  await page.evaluate(
+    (text) => window.inkkitPlayground.replaceDocument(text, 'md'),
+    Array.from({ length: blocks }, (_, index) => `Paragraph ${index}.`).join(
+      '\n\n',
+    ),
+  )
+  await page.locator('.inkkit-root .ProseMirror').focus()
+  await page.keyboard.press('ControlOrMeta+A')
+  const root = page.locator('.inkkit-root')
+  await root.evaluate((node) => node.scrollTo(0, 0))
+  const snapshot = (await operation(page, 'textSnapshot')) as {
+    snapshotId: string
+    text: string
+  }
+  const cut = snapshot.text.indexOf('Paragraph 8.')
+  expect(cut).toBeGreaterThan(0)
+  await operation(page, 'selectTextRange', {
+    range: { snapshotId: snapshot.snapshotId, from: 0, to: cut },
+    options: { focus: false },
+  })
+  await root.evaluate((node) => node.scrollTo(0, node.scrollHeight))
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const rootRect = document
+          .querySelector('.inkkit-root')!
+          .getBoundingClientRect()
+        const bars = [
+          ...document.querySelectorAll('.inkkit-selection-layer > *'),
+        ].map((bar) => bar.getBoundingClientRect())
+        const late = [
+          ...document.querySelectorAll('.inkkit-root .ProseMirror > p'),
+        ].filter((block) => /^Paragraph [67]/.test(block.textContent ?? ''))
+        const shown = late.filter((block) => {
+          const rect = block.getBoundingClientRect()
+          return rect.bottom > rootRect.top && rect.top < rootRect.bottom
+        })
+        if (!shown.length) return 'hidden'
+        const painted = shown.some((block) => {
+          const rect = block.getBoundingClientRect()
+          return bars.some(
+            (bar) => bar.top < rect.bottom && bar.bottom > rect.top,
+          )
+        })
+        return painted ? 'painted' : 'clear'
+      }),
+    )
+    .toBe('clear')
+})
+
 test('a selection of a long note draws only the blocks near the screen and follows a scroll', async ({
   page,
   openFixture,

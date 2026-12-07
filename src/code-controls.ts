@@ -14,7 +14,6 @@ import { placeMenu } from './menu-placement'
 
 const codeControlKey = new PluginKey<DecorationSet>('codeControls')
 
-// Rebuilt only when the document or the wrap marks change, not on a selection change.
 const controlCache = new WeakMap<
   ProseNode,
   { wrapped: DecorationSet; set: DecorationSet }

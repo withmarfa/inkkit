@@ -264,7 +264,10 @@ export class SelectionLayer {
     this.layer.replaceChildren()
   }
 
-  // The bars stay when the selection still covers the same visible blocks.
+  hold(ranges: Range[]): void {
+    this.ranges = ranges
+  }
+
   reuse(view: EditorView): boolean {
     const saved = this.coverage
     if (!saved || saved.doc !== view.state.doc) return false

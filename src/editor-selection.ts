@@ -10,6 +10,7 @@ import {
   type ResolvedPos,
 } from '@milkdown/kit/prose/model'
 import { GapCursor } from '@milkdown/kit/prose/gapcursor'
+import { childOverlapping, topChildEnds } from './block-conversion'
 import { isImageBlock } from './image-blocks'
 import { InkKitError } from './types'
 import type { Mark, Block, CaretState } from './editor-host-input'
@@ -60,13 +61,23 @@ export function markRun(
   return found
 }
 
-// A one-end change reads only the added or removed slice. Both ends, or a lost link, read the range.
+interface Edge {
+  from: number
+  to: number
+}
+
 interface MarkCensus {
   from: number
   to: number
   counts: Map<string, number>
   linkAt: number | null
   href: string | undefined
+  startInline?: Edge
+  endInline?: Edge
+}
+
+function inside(edge: Edge | undefined, pos: number): boolean {
+  return !!edge && edge.from < pos && pos <= edge.to
 }
 
 const censuses = new WeakMap<ProseNode, MarkCensus>()
@@ -80,12 +91,27 @@ function overlaps(
   return pos < to && pos + size > from
 }
 
+function noteInline(
+  edge: Edge,
+  point: number,
+  current: Edge | undefined,
+): Edge | undefined {
+  return edge.from < point && point <= edge.to ? edge : current
+}
+
 function tally(doc: ProseNode, from: number, to: number): MarkCensus {
   const counts = new Map<string, number>()
   let linkAt: number | null = null
   let href: string | undefined
+  let startInline: Edge | undefined
+  let endInline: Edge | undefined
   if (to > from)
     doc.nodesBetween(from, to, (node, pos) => {
+      if (node.isInline) {
+        const edge = { from: pos, to: pos + node.nodeSize }
+        startInline = noteInline(edge, from + 1, startInline)
+        endInline = noteInline(edge, to, endInline)
+      }
       for (const mark of node.marks) {
         if (!(mark.type.name in markNames)) continue
         counts.set(mark.type.name, (counts.get(mark.type.name) ?? 0) + 1)
@@ -95,7 +121,88 @@ function tally(doc: ProseNode, from: number, to: number): MarkCensus {
         }
       }
     })
-  return { from, to, counts, linkAt, href }
+  return { from, to, counts, linkAt, href, startInline, endInline }
+}
+
+function firstLink(
+  doc: ProseNode,
+  from: number,
+  to: number,
+): { at: number; href: string } | undefined {
+  const under = (
+    node: ProseNode,
+    pos: number,
+  ): { at: number; href: string } | undefined => {
+    if (pos >= to || pos + node.nodeSize <= from) return
+    if (node.isInline) {
+      const mark = node.marks.find((item) => item.type.name === 'link')
+      if (mark) return { at: pos, href: mark.attrs.href as string }
+    }
+    if (node.isLeaf) return
+    let childPos = pos + 1
+    for (let index = 0; index < node.childCount; index++) {
+      if (childPos >= to) return
+      const found = under(node.child(index), childPos)
+      if (found) return found
+      childPos += node.child(index).nodeSize
+    }
+  }
+  const ends = topChildEnds(doc)
+  for (let index = childOverlapping(ends, from); index < ends.length; index++) {
+    const pos = index === 0 ? 0 : ends[index - 1]!
+    if (pos >= to) return
+    const found = under(doc.child(index), pos)
+    if (found) return found
+  }
+}
+
+function adjustSlice(
+  doc: ProseNode,
+  sliceFrom: number,
+  sliceTo: number,
+  previous: MarkCensus,
+  from: number,
+  to: number,
+  counts: Map<string, number>,
+  link: { at: number | null; href: string | undefined; lost: boolean },
+): void {
+  const adjust = (node: ProseNode, pos: number): void => {
+    const size = node.nodeSize
+    if (pos >= sliceTo || pos + size <= sliceFrom) return
+    const was = overlaps(pos, size, previous.from, previous.to)
+    const now = overlaps(pos, size, from, to)
+    if (was !== now)
+      for (const mark of node.marks) {
+        if (!(mark.type.name in markNames)) continue
+        counts.set(
+          mark.type.name,
+          (counts.get(mark.type.name) ?? 0) + (now ? 1 : -1),
+        )
+        if (mark.type.name !== 'link') continue
+        if (now && (link.at == null || pos < link.at)) {
+          link.at = pos
+          link.href = mark.attrs.href as string
+        }
+        if (!now && pos === link.at) link.lost = true
+      }
+    if (node.isLeaf) return
+    let childPos = pos + 1
+    for (let index = 0; index < node.childCount; index++) {
+      if (childPos >= sliceTo) return
+      adjust(node.child(index), childPos)
+      childPos += node.child(index).nodeSize
+    }
+  }
+  const ends = topChildEnds(doc)
+  for (
+    let index = childOverlapping(ends, sliceFrom);
+    index < ends.length;
+    index++
+  ) {
+    const pos = index === 0 ? 0 : ends[index - 1]!
+    if (pos >= sliceTo) return
+    adjust(doc.child(index), pos)
+  }
 }
 
 function markCensus(doc: ProseNode, from: number, to: number): MarkCensus {
@@ -110,55 +217,76 @@ function markCensus(doc: ProseNode, from: number, to: number): MarkCensus {
     censuses.set(doc, next)
     return next
   }
+  const movedEnd = previous.from === from
+  const edge = movedEnd ? previous.endInline : previous.startInline
+  const before = movedEnd ? previous.to : previous.from
+  const after = movedEnd ? to : from
+  if (inside(edge, before) && inside(edge, after)) {
+    const next = { ...previous, from, to }
+    censuses.set(doc, next)
+    return next
+  }
   const counts = new Map(previous.counts)
-  let linkAt = previous.linkAt
-  let href = previous.href
-  let linkLost = false
-  const sliceFrom =
-    previous.from === from
-      ? Math.min(previous.to, to)
-      : Math.min(previous.from, from)
-  const sliceTo =
-    previous.from === from
-      ? Math.max(previous.to, to)
-      : Math.max(previous.from, from)
+  const link = {
+    at: previous.linkAt,
+    href: previous.href,
+    lost: false,
+  }
+  const sliceFrom = movedEnd
+    ? Math.min(previous.to, to)
+    : Math.min(previous.from, from)
+  const sliceTo = movedEnd
+    ? Math.max(previous.to, to)
+    : Math.max(previous.from, from)
   if (sliceTo > sliceFrom)
-    doc.nodesBetween(sliceFrom, sliceTo, (node, pos) => {
-      const was = overlaps(pos, node.nodeSize, previous.from, previous.to)
-      const now = overlaps(pos, node.nodeSize, from, to)
-      if (was === now) return
-      const sign = now ? 1 : -1
-      for (const mark of node.marks) {
-        if (!(mark.type.name in markNames)) continue
-        counts.set(mark.type.name, (counts.get(mark.type.name) ?? 0) + sign)
-        if (mark.type.name !== 'link') continue
-        if (now && (linkAt == null || pos < linkAt)) {
-          linkAt = pos
-          href = mark.attrs.href as string
-        }
-        if (!now && pos === linkAt) linkLost = true
-      }
-    })
+    adjustSlice(doc, sliceFrom, sliceTo, previous, from, to, counts, link)
   if ([...counts.values()].some((count) => count < 0)) {
     const next = tally(doc, from, to)
     censuses.set(doc, next)
     return next
   }
-  if (linkLost) {
-    linkAt = null
-    href = undefined
-    if (to > from)
-      doc.nodesBetween(from, to, (node, pos) => {
-        const mark = node.marks.find((item) => item.type.name === 'link')
-        if (!mark) return
-        linkAt = pos
-        href = mark.attrs.href as string
-        return false
-      })
+  let linkAt = link.at
+  let href = link.href
+  if (link.lost) {
+    const found = to > from ? firstLink(doc, from, to) : undefined
+    linkAt = found?.at ?? null
+    href = found?.href
   }
-  const next = { from, to, counts, linkAt, href }
+  const next = {
+    ...previous,
+    from,
+    to,
+    counts,
+    linkAt,
+    href,
+    ...(movedEnd
+      ? { endInline: inlineContaining(doc, to) }
+      : { startInline: inlineContaining(doc, from + 1) }),
+  }
   censuses.set(doc, next)
   return next
+}
+
+function inlineContaining(doc: ProseNode, point: number): Edge | undefined {
+  if (point <= 0) return
+  const under = (node: ProseNode, pos: number): Edge | undefined => {
+    const edge = { from: pos, to: pos + node.nodeSize }
+    if (node.isInline && edge.from < point && point <= edge.to) return edge
+    if (node.isLeaf) return
+    let childPos = pos + 1
+    for (let index = 0; index < node.childCount; index++) {
+      if (childPos >= point) return
+      const child = node.child(index)
+      const end = childPos + child.nodeSize
+      if (childPos < point && end >= point) return under(child, childPos)
+      childPos = end
+    }
+  }
+  const ends = topChildEnds(doc)
+  const index = childOverlapping(ends, point - 1)
+  if (index >= ends.length) return
+  const pos = index === 0 ? 0 : ends[index - 1]!
+  return under(doc.child(index), pos)
 }
 
 export function caretState(state: EditorState): CaretState {

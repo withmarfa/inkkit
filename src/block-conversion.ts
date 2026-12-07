@@ -200,7 +200,63 @@ export function convertTextblocks(
   return targets.length > 0
 }
 
-// nodesBetween keeps visiting later blocks after a hit, so availability stops itself.
+// In prosemirror-model 1.25.12, returning false from nodesBetween skips descendants but still visits siblings.
+const topEnds = new WeakMap<ProseNode, number[]>()
+
+export function topChildEnds(doc: ProseNode): readonly number[] {
+  const cached = topEnds.get(doc)
+  if (cached) return cached
+  const ends: number[] = []
+  let pos = 0
+  for (let index = 0; index < doc.childCount; index++) {
+    pos += doc.child(index).nodeSize
+    ends.push(pos)
+  }
+  topEnds.set(doc, ends)
+  return ends
+}
+
+export function childOverlapping(ends: readonly number[], pos: number): number {
+  let low = 0
+  let high = ends.length
+  while (low < high) {
+    const middle = (low + high) >> 1
+    if (ends[middle]! <= pos) low = middle + 1
+    else high = middle
+  }
+  return low
+}
+
+export function textblockBounds(
+  doc: ProseNode,
+  pos: number,
+): { from: number; to: number } | undefined {
+  if (pos <= 0) return
+  const ends = topChildEnds(doc)
+  const index = childOverlapping(ends, pos - 1)
+  if (index >= ends.length) return
+  const from = index === 0 ? 0 : ends[index - 1]!
+  const child = doc.child(index)
+  if (child.isTextblock) return { from, to: ends[index]! }
+  const under = (
+    node: ProseNode,
+    start: number,
+  ): { from: number; to: number } | undefined => {
+    let childPos = start
+    for (let at = 0; at < node.childCount; at++) {
+      const nested = node.child(at)
+      const end = childPos + nested.nodeSize
+      if (childPos < pos && end >= pos) {
+        if (nested.isTextblock) return { from: childPos, to: end }
+        if (!nested.isLeaf) return under(nested, childPos + 1)
+      }
+      if (childPos >= pos) return
+      childPos = end
+    }
+  }
+  return child.isLeaf ? undefined : under(child, from + 1)
+}
+
 export function findTextblock(
   doc: ProseNode,
   from: number,
@@ -225,7 +281,22 @@ export function findTextblock(
     }
     return undefined
   }
-  return scan(doc, 0)
+  const ends = topChildEnds(doc)
+  for (let index = childOverlapping(ends, from); index < ends.length; index++) {
+    const pos = index === 0 ? 0 : ends[index - 1]!
+    const end = ends[index]!
+    if (pos >= to) return undefined
+    if (end <= from) continue
+    const child = doc.child(index)
+    if (child.isTextblock) {
+      if (test(child, pos)) return pos
+    } else if (child.content.size) {
+      const nested = scan(child, pos + 1)
+      if (nested != null) return nested
+    }
+    if (end >= to) return undefined
+  }
+  return undefined
 }
 
 interface BlockAnswer {
@@ -277,6 +348,12 @@ function textblocksCanChange(
     if (!previous.answer) {
       const sliceFrom = previous.from === from ? previous.to : from
       const sliceTo = previous.from === from ? to : previous.from
+      const held = textblockBounds(doc, Math.min(previous.from, previous.to))
+      const other = textblockBounds(doc, Math.max(previous.from, previous.to))
+      const moved = previous.from === from ? to : from
+      const block = previous.from === from ? other : held
+      if (block && moved > block.from && moved <= block.to)
+        return save(false, null)
       const witness = findTextblock(
         doc,
         Math.min(sliceFrom, sliceTo),
@@ -299,8 +376,8 @@ export function setTextblockType(
     const tr = state.tr
     let applicable = false
     for (const { $from, $to } of state.selection.ranges) {
-      if (applicable) break
-      if (!dispatch)
+      if (!dispatch) {
+        if (applicable) break
         applicable = textblocksCanChange(
           state.doc,
           $from.pos,
@@ -308,7 +385,7 @@ export function setTextblockType(
           type,
           attrs,
         )
-      else if (convertTextblocks(ctx, tr, $from.pos, $to.pos, type, attrs))
+      } else if (convertTextblocks(ctx, tr, $from.pos, $to.pos, type, attrs))
         applicable = true
     }
     if (applicable && dispatch) dispatch(tr.scrollIntoView())
