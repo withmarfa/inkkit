@@ -782,6 +782,7 @@ export class PasteController {
                       slice,
                       source,
                       schema,
+                      markdown == null,
                       view.state.doc.resolve(anchor.to).parentOffset <
                         view.state.doc.resolve(anchor.to).parent.content.size,
                     ),
@@ -1101,14 +1102,16 @@ function trailingNewlines(source: string): number {
   return count
 }
 
-// A trailing newline is not a block, so the parser drops it. One newline in the middle of a paragraph is a soft break. A further newline, or a newline at the end of the paragraph, closes the paragraph so the saved text can reopen.
+// A trailing newline is not a block, so the parser drops it. Copied Markdown ends with the paragraph's own newline, which is not an extra break. One remaining newline in the middle of a paragraph is a soft break. A further newline, or a newline at the end of the paragraph, closes the paragraph so the saved text can reopen.
 function withTrailingBreaks(
   slice: Slice,
   source: string,
   schema: Schema,
+  plain: boolean,
   follows: boolean,
 ): Slice {
-  const count = trailingNewlines(source)
+  let count = trailingNewlines(source)
+  if (!plain && count > 0) count -= 1
   if (!count) return slice
   const last = slice.content.lastChild
   if (last && last.type.name !== 'paragraph') return slice
