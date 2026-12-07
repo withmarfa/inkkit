@@ -448,6 +448,23 @@ Reproduce with the command above, with `INKKIT_MEASURE_RUNS=3`. Machine: MacBook
 
 **What is still linear.** The cost is not flat: it still grows by about 5 ms per 1,000 blocks in Chromium and 24 ms in WebKit. A profile of the remaining 88 ms puts the larger share in the browser's own selection update and in the drawn selection's text-piece walk (`textPieces` in `src/drawn-selection.ts`, about 27 ms), with the mark scan in `caretState` behind them. Making those independent of the selection size needs the painter to track only the changed end, which is a larger change, so #542 stays open for it.
 
+## One-character selection, measured again, 7 December 2026
+
+The same harness as the section above, with `INKKIT_MEASURE_RUNS=2` and `INKKIT_MEASURE_SIZES=1000,5000,20000`. MacBook Pro (Apple M4 Pro), macOS 27.0, Playwright Chromium and WebKit, while other work shared the machine. "Before" is `main` at `2cb3911`. "After" keeps the drawn bars when the selection still covers the visible blocks, and a one-end change no longer reads every block to decide the marks, the block type, the code controls or the reference definitions. Medians in milliseconds.
+
+| Blocks | Engine   | One character, before / after | Shift+Arrow, before / after |
+| -----: | -------- | ----------------------------: | --------------------------: |
+|  1,000 | Chromium |                       17 / 16 |                     41 / 38 |
+|  5,000 | Chromium |                       20 / 17 |                     70 / 68 |
+| 20,000 | Chromium |                       85 / 79 |                   227 / 244 |
+|  1,000 | WebKit   |                       25 / 23 |                         n/a |
+|  5,000 | WebKit   |                      104 / 99 |                         n/a |
+| 20,000 | WebKit   |                     473 / 411 |                         n/a |
+
+Scroll callbacks stayed at 1 to 2 ms in both engines, at every size, before and after.
+
+**What this shows.** InkKit no longer walks every block for those reads when one end of the selection moves. The time a person waits still grows with the selection. The larger share is the browser rebuilding the DOM selection that covers the note. On a plain contenteditable with the same paragraphs, collapsing and extending that selection through the next frame took about 16 ms in Chromium at each size, and 16, 37 and 157 ms in WebKit at 1,000, 5,000 and 20,000. `Selection.modify` moved the end by one character in Chromium and did not move it in this WebKit, so it is not a way around that cost. #542 stays open for the browser's selection update.
+
 ## Source input re-measured, 4 December 2026
 
 Command: `INKKIT_MEASURE=out INKKIT_MEASURE_RUNS=5 pnpm exec playwright test --config playwright.measure.config.ts scripts/measure-browser/source-latency.spec.ts`. Machine: MacBook Pro (Apple M4 Pro), macOS 27.0, Playwright Chromium 156 and WebKit 27.2, load average 6 to 11 from other sessions. Document: 10,000 Unicode paragraphs, a key pressed at offset 20 after each action. 5 fresh-page samples per cell; the table gives the median and the range, in milliseconds from keydown through the next frame and timer. Runtime code is unchanged.

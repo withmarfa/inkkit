@@ -200,6 +200,96 @@ export function convertTextblocks(
   return targets.length > 0
 }
 
+// nodesBetween keeps visiting later blocks after a hit, so availability stops itself.
+export function findTextblock(
+  doc: ProseNode,
+  from: number,
+  to: number,
+  test: (node: ProseNode, pos: number) => boolean,
+): number | undefined {
+  const scan = (node: ProseNode, start: number): number | undefined => {
+    let pos = start
+    for (let index = 0; index < node.childCount; index++) {
+      const child = node.child(index)
+      const end = pos + child.nodeSize
+      if (end > from && pos < to) {
+        if (child.isTextblock) {
+          if (test(child, pos)) return pos
+        } else if (child.content.size) {
+          const nested = scan(child, pos + 1)
+          if (nested != null) return nested
+        }
+      }
+      if (end >= to) return undefined
+      pos = end
+    }
+    return undefined
+  }
+  return scan(doc, 0)
+}
+
+interface BlockAnswer {
+  key: string
+  from: number
+  to: number
+  answer: boolean
+  witness: number | null
+}
+
+const blockAnswers = new WeakMap<ProseNode, BlockAnswer[]>()
+
+function textblocksCanChange(
+  doc: ProseNode,
+  from: number,
+  to: number,
+  type: NodeType,
+  attrs: Attrs | null,
+): boolean {
+  const key = `${type.name}:${attrs ? JSON.stringify(attrs) : ''}`
+  const stored = blockAnswers.get(doc) ?? []
+  const previous = stored.find((item) => item.key === key)
+  const test = (node: ProseNode, pos: number) =>
+    !node.hasMarkup(type, attrs ?? undefined) && changeable(doc, pos, type)
+  const save = (answer: boolean, at: number | null): boolean => {
+    const witness =
+      at == null || to <= from ? null : Math.min(Math.max(at, from), to - 1)
+    const next = { key, from, to, answer, witness }
+    const rest = stored.filter((item) => item.key !== key)
+    blockAnswers.set(doc, [...rest, next])
+    return answer
+  }
+  if (previous && previous.from === from && previous.to === to)
+    return previous.answer
+  const oneEnd =
+    previous &&
+    ((previous.from === from && previous.to !== to) ||
+      (previous.to === to && previous.from !== from))
+  if (previous && oneEnd) {
+    if (
+      previous.answer &&
+      previous.witness != null &&
+      previous.witness >= from &&
+      previous.witness < to
+    )
+      return save(true, previous.witness)
+    if (!previous.answer && from >= previous.from && to <= previous.to)
+      return save(false, null)
+    if (!previous.answer) {
+      const sliceFrom = previous.from === from ? previous.to : from
+      const sliceTo = previous.from === from ? to : previous.from
+      const witness = findTextblock(
+        doc,
+        Math.min(sliceFrom, sliceTo),
+        Math.max(sliceFrom, sliceTo),
+        test,
+      )
+      return save(witness != null, witness ?? null)
+    }
+  }
+  const witness = findTextblock(doc, from, to, test)
+  return save(witness != null, witness ?? null)
+}
+
 export function setTextblockType(
   ctx: Ctx,
   type: NodeType,
@@ -209,15 +299,16 @@ export function setTextblockType(
     const tr = state.tr
     let applicable = false
     for (const { $from, $to } of state.selection.ranges) {
-      if (!dispatch) {
-        state.doc.nodesBetween($from.pos, $to.pos, (node, pos) => {
-          if (applicable || !node.isTextblock) return !applicable
-          applicable =
-            !node.hasMarkup(type, attrs ?? undefined) &&
-            changeable(state.doc, pos, type)
-          return false
-        })
-      } else if (convertTextblocks(ctx, tr, $from.pos, $to.pos, type, attrs))
+      if (applicable) break
+      if (!dispatch)
+        applicable = textblocksCanChange(
+          state.doc,
+          $from.pos,
+          $to.pos,
+          type,
+          attrs,
+        )
+      else if (convertTextblocks(ctx, tr, $from.pos, $to.pos, type, attrs))
         applicable = true
     }
     if (applicable && dispatch) dispatch(tr.scrollIntoView())

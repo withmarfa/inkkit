@@ -1,3 +1,4 @@
+import type { Node as ProseNode } from '@milkdown/kit/prose/model'
 import { Plugin, PluginKey } from '@milkdown/kit/prose/state'
 import { closeHistory } from '@milkdown/kit/prose/history'
 import {
@@ -12,6 +13,12 @@ import { languageFence } from './code-fences'
 import { placeMenu } from './menu-placement'
 
 const codeControlKey = new PluginKey<DecorationSet>('codeControls')
+
+// Rebuilt only when the document or the wrap marks change, not on a selection change.
+const controlCache = new WeakMap<
+  ProseNode,
+  { wrapped: DecorationSet; set: DecorationSet }
+>()
 
 export const codeControlCtx = $ctx<
   (operation: () => boolean) => boolean,
@@ -87,9 +94,11 @@ export function codeControlsPlugin(
         },
         props: {
           decorations(state) {
-            const widgets: Decoration[] = [
-              ...(codeControlKey.getState(state)?.find() ?? []),
-            ]
+            const wrapped =
+              codeControlKey.getState(state) ?? DecorationSet.empty
+            const cached = controlCache.get(state.doc)
+            if (cached?.wrapped === wrapped) return cached.set
+            const widgets: Decoration[] = [...wrapped.find()]
             state.doc.descendants((node, pos) => {
               if (node.type.name !== 'code_block') return true
               const language = String(node.attrs.language ?? '')
@@ -367,7 +376,9 @@ export function codeControlsPlugin(
               )
               return false
             })
-            return DecorationSet.create(state.doc, widgets)
+            const set = DecorationSet.create(state.doc, widgets)
+            controlCache.set(state.doc, { wrapped, set })
+            return set
           },
         },
         view: (view: EditorView) => ({

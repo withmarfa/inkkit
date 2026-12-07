@@ -60,6 +60,107 @@ export function markRun(
   return found
 }
 
+// A one-end change reads only the added or removed slice. Both ends, or a lost link, read the range.
+interface MarkCensus {
+  from: number
+  to: number
+  counts: Map<string, number>
+  linkAt: number | null
+  href: string | undefined
+}
+
+const censuses = new WeakMap<ProseNode, MarkCensus>()
+
+function overlaps(
+  pos: number,
+  size: number,
+  from: number,
+  to: number,
+): boolean {
+  return pos < to && pos + size > from
+}
+
+function tally(doc: ProseNode, from: number, to: number): MarkCensus {
+  const counts = new Map<string, number>()
+  let linkAt: number | null = null
+  let href: string | undefined
+  if (to > from)
+    doc.nodesBetween(from, to, (node, pos) => {
+      for (const mark of node.marks) {
+        if (!(mark.type.name in markNames)) continue
+        counts.set(mark.type.name, (counts.get(mark.type.name) ?? 0) + 1)
+        if (mark.type.name === 'link' && linkAt == null) {
+          linkAt = pos
+          href = mark.attrs.href as string
+        }
+      }
+    })
+  return { from, to, counts, linkAt, href }
+}
+
+function markCensus(doc: ProseNode, from: number, to: number): MarkCensus {
+  const previous = censuses.get(doc)
+  if (previous && previous.from === from && previous.to === to) return previous
+  const oneEnd =
+    previous &&
+    ((previous.from === from && previous.to !== to) ||
+      (previous.to === to && previous.from !== from))
+  if (!previous || !oneEnd) {
+    const next = tally(doc, from, to)
+    censuses.set(doc, next)
+    return next
+  }
+  const counts = new Map(previous.counts)
+  let linkAt = previous.linkAt
+  let href = previous.href
+  let linkLost = false
+  const sliceFrom =
+    previous.from === from
+      ? Math.min(previous.to, to)
+      : Math.min(previous.from, from)
+  const sliceTo =
+    previous.from === from
+      ? Math.max(previous.to, to)
+      : Math.max(previous.from, from)
+  if (sliceTo > sliceFrom)
+    doc.nodesBetween(sliceFrom, sliceTo, (node, pos) => {
+      const was = overlaps(pos, node.nodeSize, previous.from, previous.to)
+      const now = overlaps(pos, node.nodeSize, from, to)
+      if (was === now) return
+      const sign = now ? 1 : -1
+      for (const mark of node.marks) {
+        if (!(mark.type.name in markNames)) continue
+        counts.set(mark.type.name, (counts.get(mark.type.name) ?? 0) + sign)
+        if (mark.type.name !== 'link') continue
+        if (now && (linkAt == null || pos < linkAt)) {
+          linkAt = pos
+          href = mark.attrs.href as string
+        }
+        if (!now && pos === linkAt) linkLost = true
+      }
+    })
+  if ([...counts.values()].some((count) => count < 0)) {
+    const next = tally(doc, from, to)
+    censuses.set(doc, next)
+    return next
+  }
+  if (linkLost) {
+    linkAt = null
+    href = undefined
+    if (to > from)
+      doc.nodesBetween(from, to, (node, pos) => {
+        const mark = node.marks.find((item) => item.type.name === 'link')
+        if (!mark) return
+        linkAt = pos
+        href = mark.attrs.href as string
+        return false
+      })
+  }
+  const next = { from, to, counts, linkAt, href }
+  censuses.set(doc, next)
+  return next
+}
+
 export function caretState(state: EditorState): CaretState {
   const { empty } = state.selection
   const { $from, $to } = textBounds(state)
@@ -69,21 +170,15 @@ export function caretState(state: EditorState): CaretState {
     const name = markNames[mark.type.name]
     if (name) active.add(name)
   }
-  if (!empty) {
-    const found = new Set<string>()
-    const wanted = Object.keys(markNames).filter(
-      (name) => state.schema.marks[name],
-    ).length
-    state.doc.nodesBetween($from.pos, $to.pos, (node) => {
-      if (found.size === wanted) return false
-      for (const { type } of node.marks)
-        if (type.name in markNames) found.add(type.name)
-      return true
-    })
+  const census = empty ? undefined : markCensus(state.doc, $from.pos, $to.pos)
+  if (census)
     for (const [name, mark] of Object.entries(markNames))
-      if (found.has(name)) active.add(mark)
-  }
-  const href = active.has('link') ? linkAddress(state, marks) : undefined
+      if ((census.counts.get(name) ?? 0) > 0) active.add(mark)
+  const href = active.has('link')
+    ? empty
+      ? linkAddress(state, marks)
+      : census?.href
+    : undefined
   return {
     marks: [...active],
     block: blockAt($from.parent, $from),
@@ -96,18 +191,8 @@ function linkAddress(
   state: EditorState,
   caretMarks: readonly ProseMark[],
 ): string | undefined {
-  const type = state.schema.marks.link
-  if (!type) return undefined
-  const { empty } = state.selection
-  if (empty) return type.isInSet(caretMarks)?.attrs.href as string | undefined
-  const { $from, $to } = textBounds(state)
-  let href: string | undefined
-  state.doc.nodesBetween($from.pos, $to.pos, (node) => {
-    if (href != null) return false
-    href = type.isInSet(node.marks)?.attrs.href as string | undefined
-    return true
-  })
-  return href
+  return state.schema.marks.link?.isInSet(caretMarks)?.attrs.href as
+    string | undefined
 }
 
 export function terminalSelection(doc: ProseNode): Selection {

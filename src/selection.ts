@@ -403,6 +403,15 @@ class Painter {
       return
     for (const [view, layer] of this.layers) if (view !== owner) layer.clear()
     const layer = owner && this.layers.get(owner)
+    if (owner && layer?.reuse(owner)) {
+      this.painted = {
+        owner,
+        doc: owner.state.doc,
+        selection: owner.state.selection,
+        ranges: this.painted?.ranges ?? [],
+      }
+      return
+    }
     const ranges = owner
       ? layer
         ? selectionRange(owner)

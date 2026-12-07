@@ -37,7 +37,7 @@ import {
   toggleSuperscriptCommand,
   toggleUnderlineCommand,
 } from './inline-html-marks'
-import { setTextblockType } from './block-conversion'
+import { findTextblock, setTextblockType } from './block-conversion'
 import { taskAtCaret, toggleTask, toggleTaskList } from './tasks'
 import {
   innermostListDepth,
@@ -140,6 +140,23 @@ function markdownAvailability(
   const manager = editor.ctx.get(commandsCtx)
   const check = <T>(key: CmdKey<T>, payload?: T): boolean =>
     formatted && manager.get(key)(payload)(state)
+  // A non-empty selection can take a mark when one text block allows it.
+  const mark = <Payload>(
+    name: string,
+    key: CmdKey<Payload>,
+    payload?: Payload,
+  ) => {
+    if (!formatted) return false
+    if (state.selection.empty) return check(key, payload)
+    const type = state.schema.marks[name]
+    if (!type) return false
+    const { from, to } = state.selection
+    return (
+      findTextblock(state.doc, from, to, (node) =>
+        Boolean(node.inlineContent && node.type.allowsMarkType(type)),
+      ) != null
+    )
+  }
   const canBecome = (
     type: 'paragraph' | 'heading' | 'codeBlock',
     level?: number,
@@ -154,13 +171,13 @@ function markdownAvailability(
     heading5: heading(5),
     heading6: heading(6),
     paragraph: canBecome('paragraph'),
-    bold: check(toggleStrongCommand.key),
-    italic: check(toggleEmphasisCommand.key),
-    strikethrough: check(toggleStrikethroughCommand.key),
-    highlight: check(toggleHighlightCommand.key),
-    underline: check(toggleUnderlineCommand.key),
-    superscript: check(toggleSuperscriptCommand.key),
-    subscript: check(toggleSubscriptCommand.key),
+    bold: mark('strong', toggleStrongCommand.key),
+    italic: mark('emphasis', toggleEmphasisCommand.key),
+    strikethrough: mark('strike_through', toggleStrikethroughCommand.key),
+    highlight: mark('highlight', toggleHighlightCommand.key),
+    underline: mark('underline', toggleUnderlineCommand.key),
+    superscript: mark('superscript', toggleSuperscriptCommand.key),
+    subscript: mark('subscript', toggleSubscriptCommand.key),
     // Milkdown 7.22.3's inline-code toggle accepts any non-empty selection, and asking it rewrites every mark across the selection.
     code:
       formatted &&
@@ -188,7 +205,7 @@ function markdownAvailability(
     alignCenter: false,
     alignRight: false,
     alignJustify: false,
-    link: check(toggleLinkCommand.key, {}),
+    link: mark('link', toggleLinkCommand.key, {}),
   }
 }
 
