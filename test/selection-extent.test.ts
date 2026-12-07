@@ -4,6 +4,7 @@ import { editorViewCtx } from '@milkdown/kit/core'
 import { SelectionRange, TextSelection } from '@milkdown/kit/prose/state'
 import type { Node as ProseNode } from '@milkdown/kit/prose/model'
 import { setTextblockType } from '../src/block-conversion'
+import { caretState } from '../src/editor-selection'
 
 const blocks = 200
 const text = Array.from({ length: blocks }, (_, index) =>
@@ -149,7 +150,7 @@ test('a one-character change inside a long quote does not read every paragraph',
   withFacade(
     Array.from({ length: 199 }, (_, index) => `> Paragraph ${index}.`).join(
       '\n>\n',
-    ) + '\n>\n> Paragraph 199. **x**',
+    ) + '\n>\n> Paragraph 199. **xy**',
     (editor) => {
       const view = ctxOf(editor).get(editorViewCtx)
       const doc = view.state.doc
@@ -170,9 +171,13 @@ test('a one-character change inside a long quote does not read every paragraph',
         view.state.tr.setSelection(TextSelection.create(doc, start, plainEnd)),
       )
       expect(editor.commandState().caret.marks).not.toContain('bold')
+      const quote = doc.firstChild!
+      expect(quote.type.name).toBe('blockquote')
       const prototype = Object.getPrototypeOf(doc) as ProseNode
       const size = Object.getOwnPropertyDescriptor(prototype, 'nodeSize')
+      const readChild = quote.child.bind(quote)
       let paragraphs = 0
+      let quoteChildren = 0
       Object.defineProperty(prototype, 'nodeSize', {
         configurable: true,
         get(this: ProseNode) {
@@ -181,16 +186,32 @@ test('a one-character change inside a long quote does not read every paragraph',
           return size!.get!.call(this)
         },
       })
+      quote.child = (index: number) => {
+        quoteChildren += 1
+        return readChild(index)
+      }
       try {
         view.dispatch(
           view.state.tr.setSelection(TextSelection.create(doc, start, boldEnd)),
         )
         paragraphs = 0
-        const reported = editor.commandState()
-        expect(reported.caret.marks).toContain('bold')
+        quoteChildren = 0
+        const reported = caretState(view.state)
+        expect(reported.marks).toContain('bold')
         expect(paragraphs).toBeLessThan(10)
+        expect(quoteChildren).toBeLessThan(10)
+        view.dispatch(
+          view.state.tr.setSelection(
+            TextSelection.create(doc, start, boldEnd - 1),
+          ),
+        )
+        quoteChildren = 0
+        const shrunk = caretState(view.state)
+        expect(shrunk.marks).toContain('bold')
+        expect(quoteChildren).toBe(0)
       } finally {
         Object.defineProperty(prototype, 'nodeSize', size!)
+        quote.child = readChild
       }
     },
   ))

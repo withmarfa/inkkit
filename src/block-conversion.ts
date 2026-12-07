@@ -249,7 +249,8 @@ function textblockAt(
   if (node.isLeaf || !node.childCount) return
   const ends = endsOf(node)
   const content = start + 1
-  const index = childOverlapping(ends, pos - content)
+  // The exclusive end still belongs to the child that stops there, so search one position earlier.
+  const index = childOverlapping(ends, pos - content - 1)
   if (index >= ends.length) return
   const previous = index === 0 ? 0 : ends[index - 1]!
   const childStart = content + previous

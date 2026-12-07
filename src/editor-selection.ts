@@ -303,7 +303,8 @@ function inlineContaining(doc: ProseNode, point: number): Edge | undefined {
     if (node.isLeaf) return
     const ends = childEndOffsets(node)
     const content = pos + 1
-    const index = childOverlapping(ends, Math.max(0, point - content))
+    // The exclusive end still belongs to the child that stops there, so search one position earlier.
+    const index = childOverlapping(ends, point - content - 1)
     if (index >= ends.length) return
     const previous = index === 0 ? 0 : ends[index - 1]!
     return under(node.child(index), content + previous, ends[index]! - previous)
