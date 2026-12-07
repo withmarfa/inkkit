@@ -237,7 +237,7 @@ test('scrolling past a shrunk selection does not paint the dropped blocks', asyn
   openFixture,
 }) => {
   await openFixture('everyday')
-  const blocks = 80
+  const blocks = 200
   await page.evaluate(
     (text) => window.inkkitPlayground.replaceDocument(text, 'md'),
     Array.from({ length: blocks }, (_, index) => `Paragraph ${index}.`).join(
@@ -248,20 +248,55 @@ test('scrolling past a shrunk selection does not paint the dropped blocks', asyn
   await page.keyboard.press('ControlOrMeta+A')
   const root = page.locator('.inkkit-root')
   await root.evaluate((node) => node.scrollTo(0, 0))
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const bars = [
+          ...document.querySelectorAll('.inkkit-selection-layer > *'),
+        ]
+        if (!bars.length) return false
+        const lowest = Math.max(
+          ...bars.map((bar) => bar.getBoundingClientRect().bottom),
+        )
+        return lowest < innerHeight * 3
+      }),
+    )
+    .toBe(true)
+  const cut = await page.evaluate(() => {
+    const bars = [
+      ...document.querySelectorAll('.inkkit-selection-layer > *'),
+    ].map((bar) => bar.getBoundingClientRect().bottom)
+    const lowest = Math.max(...bars)
+    const past = [
+      ...document.querySelectorAll('.inkkit-root .ProseMirror > p'),
+    ].find(
+      (block) => block.getBoundingClientRect().top > lowest + innerHeight * 2,
+    )
+    return past?.textContent ?? ''
+  })
+  const cutAt = Number(cut.match(/\d+/)?.[0])
+  expect(cut.startsWith('Paragraph')).toBe(true)
+  expect(cutAt).toBeGreaterThan(40)
   const snapshot = (await operation(page, 'textSnapshot')) as {
     snapshotId: string
     text: string
   }
-  const cut = snapshot.text.indexOf('Paragraph 8.')
-  expect(cut).toBeGreaterThan(0)
+  const offset = snapshot.text.indexOf(cut)
+  expect(offset).toBeGreaterThan(0)
   await operation(page, 'selectTextRange', {
-    range: { snapshotId: snapshot.snapshotId, from: 0, to: cut },
+    range: { snapshotId: snapshot.snapshotId, from: 0, to: offset },
     options: { focus: false },
   })
-  await root.evaluate((node) => node.scrollTo(0, node.scrollHeight))
+  await root.evaluate(
+    (node) =>
+      new Promise<void>((resolve) => {
+        node.scrollTo(0, node.scrollHeight)
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+      }),
+  )
   await expect
     .poll(() =>
-      page.evaluate(() => {
+      page.evaluate((cutAt) => {
         const rootRect = document
           .querySelector('.inkkit-root')!
           .getBoundingClientRect()
@@ -270,7 +305,10 @@ test('scrolling past a shrunk selection does not paint the dropped blocks', asyn
         ].map((bar) => bar.getBoundingClientRect())
         const late = [
           ...document.querySelectorAll('.inkkit-root .ProseMirror > p'),
-        ].filter((block) => /^Paragraph [67]/.test(block.textContent ?? ''))
+        ].filter((block) => {
+          const number = Number(block.textContent?.match(/\d+/)?.[0])
+          return number > cutAt + 5
+        })
         const shown = late.filter((block) => {
           const rect = block.getBoundingClientRect()
           return rect.bottom > rootRect.top && rect.top < rootRect.bottom
@@ -283,7 +321,7 @@ test('scrolling past a shrunk selection does not paint the dropped blocks', asyn
           )
         })
         return painted ? 'painted' : 'clear'
-      }),
+      }, cutAt),
     )
     .toBe('clear')
 })

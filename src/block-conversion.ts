@@ -201,19 +201,23 @@ export function convertTextblocks(
 }
 
 // In prosemirror-model 1.25.12, returning false from nodesBetween skips descendants but still visits siblings.
-const topEnds = new WeakMap<ProseNode, number[]>()
+const childEnds = new WeakMap<ProseNode, number[]>()
 
-export function topChildEnds(doc: ProseNode): readonly number[] {
-  const cached = topEnds.get(doc)
+function endsOf(node: ProseNode): readonly number[] {
+  const cached = childEnds.get(node)
   if (cached) return cached
   const ends: number[] = []
   let pos = 0
-  for (let index = 0; index < doc.childCount; index++) {
-    pos += doc.child(index).nodeSize
+  for (let index = 0; index < node.childCount; index++) {
+    pos += node.child(index).nodeSize
     ends.push(pos)
   }
-  topEnds.set(doc, ends)
+  childEnds.set(node, ends)
   return ends
+}
+
+export function topChildEnds(doc: ProseNode): readonly number[] {
+  return endsOf(doc)
 }
 
 export function childOverlapping(ends: readonly number[], pos: number): number {
@@ -227,34 +231,34 @@ export function childOverlapping(ends: readonly number[], pos: number): number {
   return low
 }
 
+function textblockAt(
+  node: ProseNode,
+  start: number,
+  pos: number,
+): { from: number; to: number } | undefined {
+  if (node.isTextblock) {
+    const end = start + node.nodeSize
+    return start < pos && end >= pos ? { from: start, to: end } : undefined
+  }
+  if (node.isLeaf || !node.childCount) return
+  const ends = endsOf(node)
+  const content = start + 1
+  const index = childOverlapping(ends, pos - content)
+  if (index >= ends.length) return
+  const childStart = content + (index === 0 ? 0 : ends[index - 1]!)
+  return textblockAt(node.child(index), childStart, pos)
+}
+
 export function textblockBounds(
   doc: ProseNode,
   pos: number,
 ): { from: number; to: number } | undefined {
   if (pos <= 0) return
-  const ends = topChildEnds(doc)
+  const ends = endsOf(doc)
   const index = childOverlapping(ends, pos - 1)
   if (index >= ends.length) return
   const from = index === 0 ? 0 : ends[index - 1]!
-  const child = doc.child(index)
-  if (child.isTextblock) return { from, to: ends[index]! }
-  const under = (
-    node: ProseNode,
-    start: number,
-  ): { from: number; to: number } | undefined => {
-    let childPos = start
-    for (let at = 0; at < node.childCount; at++) {
-      const nested = node.child(at)
-      const end = childPos + nested.nodeSize
-      if (childPos < pos && end >= pos) {
-        if (nested.isTextblock) return { from: childPos, to: end }
-        if (!nested.isLeaf) return under(nested, childPos + 1)
-      }
-      if (childPos >= pos) return
-      childPos = end
-    }
-  }
-  return child.isLeaf ? undefined : under(child, from + 1)
+  return textblockAt(doc.child(index), from, pos)
 }
 
 export function findTextblock(
@@ -263,23 +267,22 @@ export function findTextblock(
   to: number,
   test: (node: ProseNode, pos: number) => boolean,
 ): number | undefined {
-  const scan = (node: ProseNode, start: number): number | undefined => {
-    let pos = start
-    for (let index = 0; index < node.childCount; index++) {
+  const scan = (node: ProseNode, contentStart: number): number | undefined => {
+    const ends = endsOf(node)
+    for (let index = 0; index < ends.length; index++) {
+      const pos = contentStart + (index === 0 ? 0 : ends[index - 1]!)
+      const end = contentStart + ends[index]!
+      if (pos >= to) return
+      if (end <= from) continue
       const child = node.child(index)
-      const end = pos + child.nodeSize
-      if (end > from && pos < to) {
-        if (child.isTextblock) {
-          if (test(child, pos)) return pos
-        } else if (child.content.size) {
-          const nested = scan(child, pos + 1)
-          if (nested != null) return nested
-        }
+      if (child.isTextblock) {
+        if (test(child, pos)) return pos
+      } else if (child.content.size) {
+        const nested = scan(child, pos + 1)
+        if (nested != null) return nested
       }
-      if (end >= to) return undefined
-      pos = end
+      if (end >= to) return
     }
-    return undefined
   }
   const ends = topChildEnds(doc)
   for (let index = childOverlapping(ends, from); index < ends.length; index++) {
@@ -385,7 +388,16 @@ export function setTextblockType(
           type,
           attrs,
         )
-      } else if (convertTextblocks(ctx, tr, $from.pos, $to.pos, type, attrs))
+      } else if (
+        convertTextblocks(
+          ctx,
+          tr,
+          tr.mapping.map($from.pos, 1),
+          tr.mapping.map($to.pos, -1),
+          type,
+          attrs,
+        )
+      )
         applicable = true
     }
     if (applicable && dispatch) dispatch(tr.scrollIntoView())

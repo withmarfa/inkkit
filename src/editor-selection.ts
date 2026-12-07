@@ -221,7 +221,15 @@ function markCensus(doc: ProseNode, from: number, to: number): MarkCensus {
   const edge = movedEnd ? previous.endInline : previous.startInline
   const before = movedEnd ? previous.to : previous.from
   const after = movedEnd ? to : from
-  if (inside(edge, before) && inside(edge, after)) {
+  // The end position is exclusive, so it still belongs to a node that stops there. The start has left a node once it reaches that node's end.
+  const stillThere = movedEnd
+    ? inside(edge, before) && inside(edge, after)
+    : !!edge &&
+      edge.from <= before &&
+      before < edge.to &&
+      edge.from <= after &&
+      after < edge.to
+  if (stillThere) {
     const next = { ...previous, from, to }
     censuses.set(doc, next)
     return next

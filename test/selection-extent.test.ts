@@ -118,6 +118,120 @@ test('shrinking past the first link keeps the next link address', () =>
     },
   ))
 
+test('moving past the end of a link drops its address', () =>
+  withFacade(
+    'See [one](https://example.com/one) and [two](https://example.com/two).',
+    (editor) => {
+      const view = ctxOf(editor).get(editorViewCtx)
+      const doc = view.state.doc
+      const linkEnds: number[] = []
+      doc.descendants((node, pos) => {
+        if (node.isText && node.marks.some((mark) => mark.type.name === 'link'))
+          linkEnds.push(pos + node.nodeSize)
+      })
+      expect(linkEnds).toHaveLength(2)
+      view.dispatch(
+        view.state.tr.setSelection(
+          TextSelection.create(doc, linkEnds[0]! - 1, doc.content.size - 1),
+        ),
+      )
+      expect(editor.commandState().caret.href).toBe('https://example.com/one')
+      view.dispatch(
+        view.state.tr.setSelection(
+          TextSelection.create(doc, linkEnds[0]!, doc.content.size - 1),
+        ),
+      )
+      expect(editor.commandState().caret.href).toBe('https://example.com/two')
+    },
+  ))
+
+test('a one-character change inside a long quote does not read every paragraph', () =>
+  withFacade(
+    Array.from({ length: 200 }, (_, index) => `> Paragraph ${index}.`).join(
+      '\n>\n',
+    ),
+    (editor) => {
+      const view = ctxOf(editor).get(editorViewCtx)
+      const doc = view.state.doc
+      let start = 0
+      let finish = 0
+      doc.descendants((node, pos) => {
+        if (node.type.name !== 'paragraph') return
+        if (!start) start = pos + 1
+        finish = pos + node.nodeSize - 1
+      })
+      expect(finish).toBeGreaterThan(start)
+      view.dispatch(
+        view.state.tr.setSelection(
+          TextSelection.create(doc, start, finish - 1),
+        ),
+      )
+      editor.commandState()
+      const prototype = Object.getPrototypeOf(doc) as ProseNode
+      const size = Object.getOwnPropertyDescriptor(prototype, 'nodeSize')
+      let paragraphs = 0
+      Object.defineProperty(prototype, 'nodeSize', {
+        configurable: true,
+        get(this: ProseNode) {
+          if (this.isTextblock && this.type.name === 'paragraph')
+            paragraphs += 1
+          return size!.get!.call(this)
+        },
+      })
+      try {
+        view.dispatch(
+          view.state.tr.setSelection(TextSelection.create(doc, start, finish)),
+        )
+        paragraphs = 0
+        editor.commandState()
+        expect(paragraphs).toBeLessThan(10)
+      } finally {
+        Object.defineProperty(prototype, 'nodeSize', size!)
+      }
+    },
+  ))
+
+test('a code block command maps later ranges after a link expands', () =>
+  withFacade(
+    'See [one](https://example.com/one).\n\nMiddle.\n\nLast.\n',
+    (editor) => {
+      const view = ctxOf(editor).get(editorViewCtx)
+      const doc = view.state.doc
+      const paragraphs: number[] = []
+      doc.forEach((node, offset) => {
+        if (node.type.name === 'paragraph') paragraphs.push(offset)
+      })
+      expect(paragraphs).toHaveLength(3)
+      const span = (pos: number) => {
+        const node = doc.nodeAt(pos)!
+        return new SelectionRange(
+          doc.resolve(pos + 1),
+          doc.resolve(pos + node.nodeSize - 1),
+        )
+      }
+      const selection = TextSelection.create(
+        doc,
+        paragraphs[0]! + 1,
+        paragraphs[0]! + 2,
+      )
+      ;(selection as unknown as { ranges: SelectionRange[] }).ranges = [
+        span(paragraphs[0]!),
+        span(paragraphs[2]!),
+      ]
+      view.dispatch(view.state.tr.setSelection(selection))
+      const command = setTextblockType(
+        ctxOf(editor),
+        view.state.schema.nodes.code_block!,
+      )
+      expect(
+        command(view.state, (transaction) => view.dispatch(transaction)),
+      ).toBe(true)
+      const types: string[] = []
+      view.state.doc.forEach((node) => types.push(node.type.name))
+      expect(types).toEqual(['code_block', 'paragraph', 'code_block'])
+    },
+  ))
+
 test('setting a text block applies to every selected range', () =>
   withFacade('# One\n\n# Two\n\n# Three\n', (editor) => {
     const view = ctxOf(editor).get(editorViewCtx)
