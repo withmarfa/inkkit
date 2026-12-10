@@ -96,15 +96,16 @@ async function session<T>(
 const press = (editor: InkKitEditor, input: (typeof keys)[number]) =>
   editor.keyDown(input, editor.snapshot().generation)
 
-test('no key at the edge of a list line is refused, and the result reopens the same', async () => {
-  const refused: string[] = []
-  for (const markdown of documents)
+test.each(documents)(
+  'no key at the edge of a list line is refused in %j, and the result reopens the same',
+  async (markdown) => {
+    const refused: string[] = []
     await session(markdown, (editor, view, reopens, place, reload) => {
       for (const at of edges(view))
         for (const input of keys) {
           reload()
           place(at)
-          const label = `${JSON.stringify(markdown)} at ${at}: ${input.shiftKey ? 'Shift-' : ''}${input.key}`
+          const label = `at ${at}: ${input.shiftKey ? 'Shift-' : ''}${input.key}`
           try {
             press(editor, input)
             reopens()
@@ -113,8 +114,9 @@ test('no key at the edge of a list line is refused, and the result reopens the s
           }
         }
     })
-  expect(refused).toEqual([])
-})
+    expect(refused).toEqual([])
+  },
+)
 
 test.each([
   [
