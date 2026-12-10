@@ -4,6 +4,7 @@ import {
   Fragment,
   Slice,
   type Node as ProseNode,
+  type ResolvedPos,
   type Schema,
 } from '@milkdown/kit/prose/model'
 import { TextSelection } from '@milkdown/kit/prose/state'
@@ -15,6 +16,20 @@ import { replacementMarks } from './text-input'
 import { htmlBreakAt } from './hard-break'
 import { imagePlacement } from './image-blocks'
 import { blockDropRange } from './drop-placement'
+
+const containers = ['list_item', 'bullet_list', 'ordered_list', 'blockquote']
+
+function lastInDocument($pos: ResolvedPos): boolean {
+  for (let depth = 0; depth < $pos.depth; depth++) {
+    const node = $pos.node(depth)
+    if (
+      (depth > 0 && !containers.includes(node.type.name)) ||
+      $pos.indexAfter(depth) !== node.childCount
+    )
+      return false
+  }
+  return true
+}
 
 export function insertPlainText(
   view: EditorView,
@@ -44,10 +59,9 @@ export function insertPlainText(
       !isHTML &&
       lines.length > 1 &&
       lines[lines.length - 1] === '' &&
-      $to.depth === 1 &&
       $to.parent.type === schema.nodes.paragraph &&
       $to.parentOffset === $to.parent.content.size &&
-      $to.after() === view.state.doc.content.size
+      lastInDocument($to)
     // A line break that ends a paragraph does not survive saving, so at the end of the document the final one starts an empty paragraph.
     const paragraph = schema.nodes.paragraph!.create(
       null,
