@@ -204,6 +204,154 @@ export const taskItemEnter = $prose(() =>
   }),
 )
 
+const isItem = (node: ProseNode | null | undefined) =>
+  node?.type.name === 'list_item'
+
+function lineAbove(
+  $x: ResolvedPos,
+): { pos: number; node: ProseNode; deeper: boolean } | null {
+  const above = $x.nodeBefore
+  if (above) {
+    let node = above
+    let at = $x.pos - above.nodeSize
+    let deeper = false
+    while (isItem(node)) {
+      const last = node.lastChild
+      if (!last) return null
+      const lastAt = at + node.nodeSize - 1 - last.nodeSize
+      if (last.type.name === 'paragraph')
+        return { pos: lastAt, node: last, deeper }
+      if (!isList(last) || !last.lastChild) return null
+      node = last.lastChild
+      at = lastAt + last.nodeSize - 1 - node.nodeSize
+      deeper = true
+    }
+    return null
+  }
+  const parent = $x.depth > 0 ? $x.node(-1) : null
+  const index = $x.index(-1)
+  const line = parent && isItem(parent) && index > 0 && parent.child(index - 1)
+  return line && line.type.name === 'paragraph'
+    ? { pos: $x.before() - line.nodeSize, node: line, deeper: false }
+    : null
+}
+
+// A tight item cannot save a paragraph after a nested list.
+function joinItems(
+  state: EditorState,
+  dispatch: ((tr: Transaction) => void) | undefined,
+  at: number,
+  key: 'Backspace' | 'Delete',
+  caretLine: number,
+): boolean {
+  const { doc } = state
+  const $x = doc.resolve(at)
+  const item = $x.nodeAfter
+  const list = $x.parent
+  const first = item?.firstChild
+  if (
+    !item ||
+    !isItem(item) ||
+    !isList(list) ||
+    first?.type.name !== 'paragraph'
+  )
+    return false
+  const extra: ProseNode[] = []
+  for (let index = 1; index < item.childCount; index++)
+    extra.push(item.child(index))
+  const tail = extra.length && isList(extra.at(-1)!) ? extra.pop()! : null
+  const hasExtra = extra.length > 0 || tail !== null
+  const above = lineAbove($x)
+  if ($x.nodeBefore && !above) return false
+  const topLevel = !above && !isItem($x.depth > 0 ? $x.node(-1) : null)
+  const needed = $x.nodeBefore
+    ? hasExtra || above?.deeper
+    : key === 'Delete'
+      ? !topLevel
+      : hasExtra && first.content.size === 0
+  if (!needed || (above && above.pos !== caretLine)) return false
+  if (topLevel && (key !== 'Backspace' || !tail || extra.length)) return false
+  if (!dispatch) return true
+  const end = at + item.nodeSize
+  const tr = state.tr
+  if ($x.nodeBefore) {
+    tr.delete(at, end)
+    const last = $x.nodeBefore.lastChild
+    if (tail && last && isList(last) && last.type === tail.type)
+      tr.insert(at - 2, tail.content)
+    else if (tail) tr.insert(at - 1, tail)
+  } else if (tail) tr.replaceWith(at, end, tail.content)
+  else if (list.childCount === 1) tr.delete($x.before(), $x.after())
+  else tr.delete(at, end)
+  if (!above) {
+    const $list = tr.doc.resolve($x.before())
+    tr.setSelection(
+      Selection.findFrom($list, -1, true) ??
+        Selection.findFrom($list, 1, true) ??
+        Selection.near($list, 1),
+    )
+    dispatch(tr.scrollIntoView())
+    return true
+  }
+  if (extra.length) tr.insert(above.pos + above.node.nodeSize, extra)
+  const tailAt = above.pos + 1 + above.node.content.size
+  if (first.content.size) tr.insert(tailAt, first.content)
+  tr.setSelection(TextSelection.create(tr.doc, tailAt))
+  dispatch(tr.scrollIntoView())
+  return true
+}
+
+export const joinListItems = $prose(() =>
+  keymap({
+    Backspace: (state, dispatch) => {
+      const $cursor = (state.selection as TextSelection).$cursor
+      if (
+        !$cursor ||
+        $cursor.parentOffset > 0 ||
+        $cursor.depth < 2 ||
+        $cursor.index(-1) > 0 ||
+        !isItem($cursor.node(-1))
+      )
+        return false
+      const $x = state.doc.resolve($cursor.before(-1))
+      const above = lineAbove($x)
+      return joinItems(state, dispatch, $x.pos, 'Backspace', above?.pos ?? -1)
+    },
+    Delete: (state, dispatch) => {
+      const $cursor = (state.selection as TextSelection).$cursor
+      if (
+        !$cursor ||
+        $cursor.parent.type.name !== 'paragraph' ||
+        $cursor.parentOffset < $cursor.parent.content.size ||
+        $cursor.depth < 2 ||
+        !isItem($cursor.node(-1))
+      )
+        return false
+      let depth = $cursor.depth - 1
+      let at: number
+      if ($cursor.index(depth) < $cursor.node(depth).childCount - 1) {
+        if (!isList($cursor.node(depth).child($cursor.index(depth) + 1)))
+          return false
+        at = $cursor.after() + 1
+      } else
+        for (;;) {
+          if ($cursor.index(depth) < $cursor.node(depth).childCount - 1)
+            return false
+          if (
+            $cursor.index(depth - 1) <
+            $cursor.node(depth - 1).childCount - 1
+          ) {
+            at = $cursor.after(depth)
+            break
+          }
+          if (depth < 2 || !isItem($cursor.node(depth - 2))) return false
+          depth -= 2
+        }
+      return joinItems(state, dispatch, at, 'Delete', $cursor.before())
+    },
+  }),
+)
+
 // At an item's first line, preset-commonmark 7.22.3 Backspace only joins backward, which cannot leave while the item holds more: lift the whole item, and a nested list joins the items that followed.
 export const listItemBackspace = $prose(() =>
   keymap({
@@ -266,7 +414,7 @@ export const liftItem: Command = (state, dispatch) => {
   return true
 }
 
-// Backspace in the empty line left by ending a list mid-way rejoins the lists; in an empty item left by ending a nested list it moves back into the nested list.
+// Backspace in the empty line left by ending a list mid-way rejoins the lists.
 export const rejoinLists = $prose(() =>
   keymap({
     Backspace: (state, dispatch) => {
@@ -279,34 +427,6 @@ export const rejoinLists = $prose(() =>
         return false
       const index = $from.index(-1)
       const container = $from.node(-1)
-      if (container.type.name === 'list_item') {
-        const list = $from.node(-2)
-        const sublist = container.maybeChild(1)
-        const previous = list.maybeChild($from.index(-2) - 1)?.lastChild
-        if (
-          index !== 0 ||
-          container.childCount !== 2 ||
-          !sublist ||
-          !isList(sublist) ||
-          previous?.type !== sublist.type
-        )
-          return false
-        if (dispatch) {
-          const at = $from.before(-1)
-          const end = at - 2
-          const tr = state.tr
-            .delete(at, at + container.nodeSize)
-            .insert(
-              end,
-              Fragment.from(
-                container.copy(Fragment.from(container.firstChild!)),
-              ).append(sublist.content),
-            )
-          tr.setSelection(TextSelection.create(tr.doc, end + 2))
-          dispatch(tr.scrollIntoView())
-        }
-        return true
-      }
       const before = container.maybeChild(index - 1)
       const after = container.maybeChild(index + 1)
       if (!before || !after || !isList(before) || after.type !== before.type)

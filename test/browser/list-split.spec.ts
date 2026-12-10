@@ -130,7 +130,7 @@ for (const [name, source, at, keys, saved] of [
     '* __a__ one\n  * b two\n  * _c_ three\n* d\n',
     'b two',
     ['Enter', 'Enter', 'Backspace'],
-    '* __a__ one\n  * b two\n  * <br />\n  * _c_ three\n* d\n',
+    '* __a__ one\n  * b two\n  * _c_ three\n* d\n',
   ],
   [
     'an item added at the end of the part after a split',
