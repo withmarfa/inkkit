@@ -1,8 +1,6 @@
 import type { Page } from '@playwright/test'
 import { test, expect, observe, operation } from './fixtures'
 
-// Backspace through an empty task item needs the browser's own key handling and caret movement.
-
 async function caretAt(page: Page, find: string) {
   await operation(page, 'textSnapshot')
   const { snapshotId, text } = (await observe(page)).lastResult as {

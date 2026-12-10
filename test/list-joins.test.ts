@@ -115,7 +115,6 @@ test('no key at the edge of a list line is refused, and the result reopens the s
   expect(refused).toEqual([])
 })
 
-// Each case puts the caret at the start or end of the nth text block.
 test.each([
   [
     'Backspace in an empty item moves its sub-items under the item above',

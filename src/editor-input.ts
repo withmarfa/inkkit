@@ -207,7 +207,6 @@ export const taskItemEnter = $prose(() =>
 const isItem = (node: ProseNode | null | undefined) =>
   node?.type.name === 'list_item'
 
-// The line above an item is the last line of the item before it, however deep, or its parent's first line when it is the first sub-item.
 function lineAbove(
   $x: ResolvedPos,
 ): { pos: number; node: ProseNode; deeper: boolean } | null {
@@ -237,7 +236,7 @@ function lineAbove(
     : null
 }
 
-// Joining the first line of the item at `at` onto the line above it. Its sub-items go under the item above, after any it has, or take its place when there is none, so a tight list never holds a paragraph after a nested list.
+// A tight item cannot save a paragraph after a nested list.
 function joinItems(
   state: EditorState,
   dispatch: ((tr: Transaction) => void) | undefined,
@@ -293,7 +292,6 @@ function joinItems(
   return true
 }
 
-// Backspace at an item's start and Delete at the end of the line above it are one join, which the default one cannot do when it would leave a paragraph after a nested list.
 export const joinListItems = $prose(() =>
   keymap({
     Backspace: (state, dispatch) => {
