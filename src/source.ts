@@ -1,3 +1,4 @@
+import { exitParagraphs } from './code-exit'
 import { closesInMark } from './inline-html-marks'
 import { matchingTextEdges } from './text-edges'
 import { Fragment, type Node as ProseNode } from '@milkdown/kit/prose/model'
@@ -156,7 +157,17 @@ function completedSource(node: ProseNode, saving?: Saving): ProseNode {
   } else if (!node.isLeaf && !node.isTextblock) {
     const children: ProseNode[] = []
     node.forEach((child) => children.push(completedSource(child, saving)))
-    if (children.some((child, index) => child !== node.child(index)))
+    if (
+      saving &&
+      node.type === node.type.schema.topNodeType &&
+      node.lastChild &&
+      exitParagraphs.has(node.lastChild)
+    )
+      children.pop()
+    if (
+      children.length !== node.childCount ||
+      children.some((child, index) => child !== node.child(index))
+    )
       result = node.copy(Fragment.fromArray(children))
   }
   if (holder) saving!.kept!.holders.add(result)

@@ -57,6 +57,7 @@ import { cursor } from './cursor'
 import { visibleClipboard } from './clipboard'
 import { highlightKeymap } from './inline-highlight'
 import { taskListPlugin } from './tasks'
+import { codeExit } from './code-exit'
 import { literalEnter, literalReread } from './literal-edits'
 import { htmlSourceBlocks } from './html-source-blocks'
 import { codeCopyPlugin, placeholderPlugin } from './decorations'
@@ -228,6 +229,7 @@ export async function createMilkdownEditor(
     .use(lazyTagEnter)
     .use(calloutEnter)
     .use(literalEnter)
+    .use(codeExit)
     .use(htmlSourceBlocks)
     .use(literalReread)
     .use(listItemEnter(() => runtime.continueLists()))
