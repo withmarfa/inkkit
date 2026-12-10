@@ -224,12 +224,13 @@ for (const method of ['insertText', 'pasteAsPlainText', 'replace'] as const) {
         else editor[method]('abc\n', 1)
         const expected = source.replace('now', 'nowabc')
         const html = source.startsWith('##') || source.startsWith('|')
+        const saved = html
+          ? expected.replace('** |', '**<br /> |').replace('**\n', '**<br />\n')
+          : expected
         save(
-          html
-            ? expected
-                .replace('** |', '**<br /> |')
-                .replace('**\n', '**<br />\n')
-            : expected,
+          method === 'pasteAsPlainText' && source === '**Run now**\n'
+            ? `${saved}\n<br />\n`
+            : saved,
         )
       })
     })

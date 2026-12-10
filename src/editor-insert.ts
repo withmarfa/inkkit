@@ -16,7 +16,11 @@ import { htmlBreakAt } from './hard-break'
 import { imagePlacement } from './image-blocks'
 import { blockDropRange } from './drop-placement'
 
-export function insertPlainText(view: EditorView, text: string): void {
+export function insertPlainText(
+  view: EditorView,
+  text: string,
+  pasted = false,
+): void {
   const inHiddenComment = hiddenCommentExit(view.state) !== undefined
   if (view.state.selection.$from.parent.type.spec.code && !inHiddenComment) {
     view.dispatch(
@@ -33,11 +37,29 @@ export function insertPlainText(view: EditorView, text: string): void {
       view.dispatch(view.state.tr.deleteSelection())
       return
     }
-    const paragraph = schema.nodes.paragraph!.create(null, children)
+    const { $to } = view.state.selection
+    const endsParagraph =
+      pasted &&
+      !inHiddenComment &&
+      !isHTML &&
+      lines.length > 1 &&
+      lines[lines.length - 1] === '' &&
+      $to.depth === 1 &&
+      $to.parent.type === schema.nodes.paragraph &&
+      $to.parentOffset === $to.parent.content.size &&
+      $to.after() === view.state.doc.content.size
+    // A line break that ends a paragraph does not survive saving, so at the end of the document the final one starts an empty paragraph.
+    const paragraph = schema.nodes.paragraph!.create(
+      null,
+      endsParagraph ? children.slice(0, -1) : children,
+    )
+    const content = endsParagraph
+      ? Fragment.from([paragraph, schema.nodes.paragraph!.create()])
+      : Fragment.from(paragraph)
     const transaction = inHiddenComment
-      ? insertAfterHiddenComment(view.state, Fragment.from(paragraph))
+      ? insertAfterHiddenComment(view.state, content)
       : view.state.tr
-          .replaceSelection(new Slice(Fragment.from(paragraph), 1, 1))
+          .replaceSelection(new Slice(content, 1, 1))
           .scrollIntoView()
     if (!transaction) return
     const isolated = lines.length > 1

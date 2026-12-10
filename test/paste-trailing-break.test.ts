@@ -27,3 +27,12 @@ test('a formatted paste at the end of the document keeps its final line break', 
     }),
   ).toBe('Startabc\n\n<br />\n')
 })
+
+test('a plain-text paste at the end of the document keeps its final line break', async () => {
+  expect(
+    await edit('StartEnd\n', async (session) => {
+      session.caret('StartEnd')
+      session.editor.pasteAsPlainText('abc\n')
+    }),
+  ).toBe('StartEndabc\n\n<br />\n')
+})
