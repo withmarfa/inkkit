@@ -9,6 +9,7 @@ import {
   regutter,
   canonicalSlice,
   itemMarker,
+  contentEnd,
 } from './preserve-list'
 import { type retainSource } from './preserve-retain'
 
@@ -285,7 +286,7 @@ export function retainParts(
       if (part)
         return (
           part.text +
-          canonical.slice(child.children!.at(-1)!.position!.end.offset, end)
+          canonical.slice(contentEnd(child).position!.end.offset, end)
         )
       const lists = before.filter(
         (node) => node.type === 'list' && node.ordered === child.ordered,
@@ -311,7 +312,7 @@ export function retainParts(
           regutter(
             retain(opened, child, source, canonical, lineEnding),
             gutters && [gutters[0], gutterAt(source, first)],
-          ) + canonical.slice(child.children!.at(-1)!.position!.end.offset, end)
+          ) + canonical.slice(contentEnd(child).position!.end.offset, end)
         )
       }
       return child.type === 'list' && lists.length
@@ -333,6 +334,7 @@ export function retainParts(
     }
     if (child.type !== 'listItem') return undefined
     const original = originals[index]
+    const sibling = before.find((node) => node.type === 'listItem')
     const text = original
       ? regutter(
           retain(
@@ -368,12 +370,7 @@ export function retainParts(
             lineEnding,
             undefined,
             undefined,
-            childGutters(
-              before.find((node) => node.type === 'listItem')!,
-              child,
-              source,
-              canonical,
-            ),
+            sibling ? childGutters(sibling, child, source, canonical) : gutters,
           )
         : undefined
     return text !== undefined && marker ? relabel(text, [0], marker) : text
