@@ -73,6 +73,7 @@ import {
   lazyTagEnter,
   taskItemEnter,
   listItemEnter,
+  joinListItems,
   listItemBackspace,
   nestedItemEnter,
   rejoinLists,
@@ -156,6 +157,8 @@ export async function createMilkdownEditor(
         ...keys,
         SinkListItem: { shortcuts: [] },
         LiftListItem: { shortcuts: [] },
+        // Delete at an item's start would otherwise join it backward.
+        LiftFirstListItem: { shortcuts: 'Backspace' },
       }))
       const unbind = <K extends string>(
         keymap: $UserKeymap<string, K>,
@@ -229,6 +232,7 @@ export async function createMilkdownEditor(
     .use(literalReread)
     .use(listItemEnter(() => runtime.continueLists()))
     .use(taskItemEnter)
+    .use(joinListItems)
     .use(listItemBackspace)
     .use(nestedItemEnter)
     .use(rejoinLists)

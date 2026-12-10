@@ -389,7 +389,7 @@ test.each([
     '* __a__ one\n  * b two\n  * _c_ three\n* d\n',
     'b two',
     ['Enter', 'Enter', 'Backspace'],
-    '* __a__ one\n  * b two\n  * <br />\n  * _c_ three\n* d\n',
+    '* __a__ one\n  * b two\n  * _c_ three\n* d\n',
   ],
 ])('%s keeps the items it did not reach', async (_, source, at, keys, saved) =>
   expect(await press(source, at, keys)).toBe(saved),
