@@ -249,45 +249,54 @@ function joinItems(
   const item = $x.nodeAfter
   const list = $x.parent
   const first = item?.firstChild
-  const rest = item?.maybeChild(1)
   if (
     !item ||
     !isItem(item) ||
     !isList(list) ||
-    first?.type.name !== 'paragraph' ||
-    item.childCount > 2 ||
-    (rest && !isList(rest))
+    first?.type.name !== 'paragraph'
   )
     return false
+  const extra: ProseNode[] = []
+  for (let index = 1; index < item.childCount; index++)
+    extra.push(item.child(index))
+  const tail = extra.length && isList(extra.at(-1)!) ? extra.pop()! : null
+  const hasExtra = extra.length > 0 || tail !== null
   const above = lineAbove($x)
+  if ($x.nodeBefore && !above) return false
   const topLevel = !above && !isItem($x.depth > 0 ? $x.node(-1) : null)
   const needed = $x.nodeBefore
-    ? Boolean(rest) || above?.deeper
+    ? hasExtra || above?.deeper
     : key === 'Delete'
       ? !topLevel
-      : Boolean(rest) && first.content.size === 0
+      : hasExtra && first.content.size === 0
   if (!needed || (above && above.pos !== caretLine)) return false
-  if (topLevel && (key !== 'Backspace' || !rest)) return false
+  if (topLevel && (key !== 'Backspace' || !tail || extra.length)) return false
   if (!dispatch) return true
   const end = at + item.nodeSize
   const tr = state.tr
   if ($x.nodeBefore) {
     tr.delete(at, end)
     const last = $x.nodeBefore.lastChild
-    if (rest && last && isList(last) && last.type === rest.type)
-      tr.insert(at - 2, rest.content)
-    else if (rest) tr.insert(at - 1, rest)
-  } else if (rest) tr.replaceWith(at, end, rest.content)
+    if (tail && last && isList(last) && last.type === tail.type)
+      tr.insert(at - 2, tail.content)
+    else if (tail) tr.insert(at - 1, tail)
+  } else if (tail) tr.replaceWith(at, end, tail.content)
   else if (list.childCount === 1) tr.delete($x.before(), $x.after())
   else tr.delete(at, end)
   if (!above) {
-    tr.setSelection(Selection.near(tr.doc.resolve(at), 1))
+    const $list = tr.doc.resolve($x.before())
+    tr.setSelection(
+      Selection.findFrom($list, -1, true) ??
+        Selection.findFrom($list, 1, true) ??
+        Selection.near($list, 1),
+    )
     dispatch(tr.scrollIntoView())
     return true
   }
-  const tail = above.pos + 1 + above.node.content.size
-  if (first.content.size) tr.insert(tail, first.content)
-  tr.setSelection(TextSelection.create(tr.doc, tail))
+  if (extra.length) tr.insert(above.pos + above.node.nodeSize, extra)
+  const tailAt = above.pos + 1 + above.node.content.size
+  if (first.content.size) tr.insert(tailAt, first.content)
+  tr.setSelection(TextSelection.create(tr.doc, tailAt))
   dispatch(tr.scrollIntoView())
   return true
 }

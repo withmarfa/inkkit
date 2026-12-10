@@ -158,6 +158,24 @@ test.each([
     [1, 'end', 'Delete'],
     '- A\n- C\n  - D\n- E\n',
   ],
+  [
+    'Backspace joins an item with a second paragraph onto the line above',
+    '- A\n- B\n  - D\n- E\n\n  more\n',
+    [3, 'start', 'Backspace'],
+    '- A\n- B\n  - DE\n\n    more\n',
+  ],
+  [
+    'Delete after a sub-item joins the next item with a second paragraph',
+    '- A\n- B\n  - D\n- E\n\n  more\n',
+    [2, 'end', 'Delete'],
+    '- A\n- B\n  - DE\n\n    more\n',
+  ],
+  [
+    "Delete in an empty item keeps the first sub-item's later paragraphs in place",
+    '- A\n- - C\n\n    more\n- E\n',
+    [1, 'end', 'Delete'],
+    '- A\n- C\n\n  more\n- E\n',
+  ],
 ] as const)('%s', async (_name, markdown, [index, edge, key], saved) => {
   await session(markdown, (editor, view, reopens, place) => {
     const blocks: ProseNode[] = []
@@ -184,6 +202,16 @@ test('Delete before the first character of the last item is left to the browser,
     })
     place(at)
     expect(press(editor, { key: 'Delete' })).toBe(false)
+    reopens()
+  })
+})
+
+test('Backspace in an empty first item puts the caret at the end of the line above', async () => {
+  await session('Intro\n\n- - C\n- E\n', (editor, view, reopens, place) => {
+    place(edges(view)[2]!)
+    expect(press(editor, { key: 'Backspace' })).toBe(true)
+    expect(editor.snapshot().text).toBe('Intro\n\n- C\n- E\n')
+    expect(view.state.selection.from).toBe(1 + 'Intro'.length)
     reopens()
   })
 })
