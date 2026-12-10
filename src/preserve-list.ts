@@ -230,3 +230,11 @@ export function loose(list: SourceNode, text: string): boolean {
   const items = list.children ?? []
   return gaps(items) || items.some((item) => gaps(item.children ?? []))
 }
+
+// In a quote, a list's range takes in the `>` of the blank lines after it, and so does its last item's; the content ends where the last block inside does.
+export function contentEnd(node: SourceNode): SourceNode {
+  const last = node.children?.at(-1)
+  return last && (node.type === 'list' || node.type === 'listItem')
+    ? contentEnd(last)
+    : node
+}

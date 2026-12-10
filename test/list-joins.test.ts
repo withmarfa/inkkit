@@ -19,6 +19,7 @@ const documents = [
   '1. A\n2. 1. C\n3. E\n',
   '- A\n- - C\n    - D\n  - E\n- B\n- G\n',
   '- A\n- B\n  - C\n- Ex\n',
+  '- A\n- - C\n- B\n  - D\n',
 ]
 
 const joins: KeyInput[] = [
@@ -100,7 +101,7 @@ test('no key at the edge of a list line is refused, and the result reopens the s
   for (const markdown of documents)
     await session(markdown, (editor, view, reopens, place, reload) => {
       for (const at of edges(view))
-        for (const input of markdown.startsWith('>') ? joins : keys) {
+        for (const input of keys) {
           reload()
           place(at)
           const label = `${JSON.stringify(markdown)} at ${at}: ${input.shiftKey ? 'Shift-' : ''}${input.key}`
@@ -176,6 +177,18 @@ test.each([
     [1, 'end', 'Delete'],
     '- A\n- C\n\n  more\n- E\n',
   ],
+  [
+    'Shift-Tab on the last item of a quoted list moves it out of the list, inside the quote',
+    '> - A\n> - B\n>   - C\n> - E\n',
+    [3, 'start', 'ShiftTab'],
+    '> - A\n> - B\n>   - C\n>\n> E\n',
+  ],
+  [
+    'Tab nests an item with sub-items under an empty item that has sub-items',
+    '- A\n- - C\n- B\n  - D\n',
+    [3, 'start', 'Tab'],
+    '- A\n- - C\n  - B\n    - D\n',
+  ],
 ] as const)('%s', async (_name, markdown, [index, edge, key], saved) => {
   await session(markdown, (editor, view, reopens, place) => {
     const blocks: ProseNode[] = []
@@ -186,7 +199,7 @@ test.each([
       starts.push(pos + 1)
     })
     place(starts[index]! + (edge === 'end' ? blocks[index]!.content.size : 0))
-    press(editor, { key })
+    press(editor, key === 'ShiftTab' ? { key: 'Tab', shiftKey: true } : { key })
     expect(editor.snapshot().text).toBe(saved)
     reopens()
     undo(view.state, view.dispatch)
