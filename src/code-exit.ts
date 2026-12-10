@@ -28,7 +28,6 @@ function startParagraphAfter(tr: Transaction, after: number): Transaction {
   return tr.setSelection(TextSelection.create(tr.doc, after + 1))
 }
 
-// Down moves into the block after a code block, or starts a paragraph when the code block ends the note.
 const down: Command = (state, dispatch, view) => {
   if (!atEndOfCode(state) || (view && !view.endOfTextblock('down')))
     return false
@@ -43,7 +42,6 @@ const down: Command = (state, dispatch, view) => {
   return true
 }
 
-// Enter on an empty last line leaves the code block and drops that line.
 const enter: Command = (state, dispatch) => {
   if (
     !atEndOfCode(state) ||
