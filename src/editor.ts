@@ -1298,7 +1298,7 @@ export class InkKitEditor<F extends DocumentFormat = TextDocumentFormat> {
     this.assertMutation(expectedGeneration)
     const before = this.session.capture()
     const doc = this.editor.ctx.get(editorViewCtx).state.doc
-    this.insertPlainText(text)
+    this.insertPlainText(text, true)
     if (text && this.refusedRichEdit(doc))
       throw new InkKitError(
         'preservation',
@@ -1315,7 +1315,7 @@ export class InkKitEditor<F extends DocumentFormat = TextDocumentFormat> {
     )
   }
 
-  private insertPlainText(text: string): void {
+  private insertPlainText(text: string, pasted = false): void {
     if (this.literalSurface)
       this.source.replaceLiteralSelection(
         text,
@@ -1336,7 +1336,7 @@ export class InkKitEditor<F extends DocumentFormat = TextDocumentFormat> {
         view.dispatch(
           closeHistory(view.state.tr).setMeta('addToHistory', false),
         )
-    } else insertPlainText(this.editor.ctx.get(editorViewCtx), text)
+    } else insertPlainText(this.editor.ctx.get(editorViewCtx), text, pasted)
   }
 
   /** Runs a table command and returns whether it applied. False in source and TXT modes, outside a table for commands that need one, inside one for `insert`,
