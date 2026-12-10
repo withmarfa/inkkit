@@ -51,11 +51,30 @@ const enter: Command = (state, dispatch) => {
   if (dispatch) {
     const { $head } = state.selection
     const tr = state.tr.delete($head.pos - 1, $head.pos)
+    const after = tr.mapping.map($head.after())
     dispatch(
-      startParagraphAfter(tr, tr.mapping.map($head.after())).scrollIntoView(),
+      (after < tr.doc.content.size
+        ? tr.setSelection(Selection.near(tr.doc.resolve(after), 1))
+        : startParagraphAfter(tr, after)
+      ).scrollIntoView(),
     )
   }
   return true
 }
 
-export const codeExit = $prose(() => keymap({ ArrowDown: down, Enter: enter }))
+const modEnter: Command = (state, dispatch) => {
+  const { $head } = state.selection
+  if (
+    $head.depth !== 1 ||
+    $head.parent.type.name !== 'code_block' ||
+    $head.after() < state.doc.content.size
+  )
+    return false
+  if (dispatch)
+    dispatch(startParagraphAfter(state.tr, $head.after()).scrollIntoView())
+  return true
+}
+
+export const codeExit = $prose(() =>
+  keymap({ ArrowDown: down, Enter: enter, 'Mod-Enter': modEnter }),
+)

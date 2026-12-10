@@ -35,18 +35,19 @@ for (const [name, keys] of exits)
     expect(observed.snapshot!.text).toBe('Intro\n\n```\ncode\n```\n\nafter\n')
   })
 
-test('an empty paragraph after a final code block is not saved', async ({
-  page,
-  openFixture,
-}) => {
-  await openFixture()
-  await operation(page, 'reload', { text: 'Intro\n\n```\ncode\n```\n' })
-  await caretAtEnd(page, 'code')
-  await page.keyboard.press('ArrowDown')
-  const observed = await observe(page)
-  expect(observed.diagnostics).toEqual([])
-  expect(observed.snapshot!.text).toBe('Intro\n\n```\ncode\n```\n')
-})
+for (const [name, keys] of exits)
+  test(`an empty paragraph after a final code block left with ${name} is not saved`, async ({
+    page,
+    openFixture,
+  }) => {
+    await openFixture()
+    await operation(page, 'reload', { text: 'Intro\n\n```\ncode\n```\n' })
+    await caretAtEnd(page, 'code')
+    for (const key of keys) await page.keyboard.press(key)
+    const observed = await observe(page)
+    expect(observed.diagnostics).toEqual([])
+    expect(observed.snapshot!.text).toBe('Intro\n\n```\ncode\n```\n')
+  })
 
 test('a loaded empty paragraph after a final code block is still saved', async ({
   page,
@@ -68,6 +69,21 @@ test('Down moves from a code block into the block after it', async ({
   await operation(page, 'reload', { text: '```\ncode\n```\n\nafter\n' })
   await caretAtEnd(page, 'code')
   await page.keyboard.press('ArrowDown')
+  await page.keyboard.type('X')
+  expect((await observe(page)).snapshot!.text).toBe(
+    '```\ncode\n```\n\nXafter\n',
+  )
+})
+
+test('Enter on an empty last line moves into the block after the code block', async ({
+  page,
+  openFixture,
+}) => {
+  await openFixture()
+  await operation(page, 'reload', { text: '```\ncode\n```\n\nafter\n' })
+  await caretAtEnd(page, 'code')
+  await page.keyboard.press('Enter')
+  await page.keyboard.press('Enter')
   await page.keyboard.type('X')
   expect((await observe(page)).snapshot!.text).toBe(
     '```\ncode\n```\n\nXafter\n',
