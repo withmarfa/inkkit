@@ -1,5 +1,22 @@
 # Performance evidence
 
+## Typing with find open, 11 December 2026
+
+A Vitest test (jsdom, cross-check off) loaded one note with `loadDocument` and timed `insertText('x', 1)` seven times with no find session and seven times with one open on `tram`, then timed `find('tram')` and `find('t')`. The note repeats `The tram stops at the station by the river, and the tram driver waves to the crowd while it waits.` as paragraphs to at least 252,000 or 991,199 characters. Medians of the seven keystrokes; one run of each find. Mac mini with an Apple M4, Node.js 26.14.0, Vitest 5.0.3. "Before" is `main` at `7135fc9`.
+
+| Note and measure                   |                     Before |                  After |
+| ---------------------------------- | -------------------------: | ---------------------: |
+| 252,000 characters, typing closed  |                     3.1 ms |                 3.5 ms |
+| 252,000 characters, typing open    |                    75.5 ms |                 3.7 ms |
+| 252,000 characters, `find('tram')` |                     304 ms |                 137 ms |
+| 252,000 characters, `find('t')`    |                   1,510 ms | 187 ms, 10,000 counted |
+| 991,199 characters, typing closed  |                     7.0 ms |                 6.5 ms |
+| 991,199 characters, typing open    |                   925.1 ms |                 9.4 ms |
+| 991,199 characters, `find('tram')` |   2,688 ms, 19,824 matches |                 410 ms |
+| 991,199 characters, `find('t')`    | 25,616 ms, 138,767 matches | 359 ms, 10,000 counted |
+
+Before, every edit with a session open searched the whole note, and `prosemirror-search` 1.1.1 `findNext` scans from the start of the document for each match. After, an edit reports a count kept by the highlights and searches once typing pauses; the search is one pass per textblock, and the session counts and highlights at most 10,000 matches. `find('tram')` in the larger note counts all 19,824 matches because the caret sits after the last one, so InkKit searches in full to wrap to the first one. With the cap, most of the remaining time in `find` is jsdom drawing the highlight decorations. Browser engines and `WKWebView` were not measured.
+
 ## YAML reader chunk, 29 November 2026
 
 Reading front matter as properties needs the `yaml` package, which InkKit now loads as its own chunk the first time a document with YAML front matter is shown as properties. `pnpm build` on an Apple M4 running macOS 27.0 printed these sizes for `dist/chunks`, before (`d9426aa`) and after the change. The bundler also moved shared Milkdown and ProseMirror code into a `lib` chunk that `core` imports, so the comparison is of the chunks every host loads.

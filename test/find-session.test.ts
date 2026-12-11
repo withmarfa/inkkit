@@ -1,10 +1,11 @@
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 import {
   InkKitEditor,
   type DocumentInput,
   type FindSession,
   type FindState,
 } from '../src/core'
+import { searchOf } from './editor-access'
 
 const input: DocumentInput = {
   documentId: 'find',
@@ -19,16 +20,18 @@ async function run(
     session: FindSession,
     states: FindState[],
   ) => void | Promise<void>,
+  document_: DocumentInput = input,
 ) {
   const root = document.createElement('div')
   document.body.append(root)
   const editor = await InkKitEditor.mount(root, { changed() {} })
   const states: FindState[] = []
   try {
-    editor.loadDocument(input)
+    editor.loadDocument(document_)
     const session = editor.findSession((state) => states.push(state))
     await body(editor, session, states)
   } finally {
+    vi.useRealTimers()
     await editor.destroy()
     root.remove()
   }
@@ -154,6 +157,181 @@ test('edits, undo and mode changes refresh the state without a call', () =>
     expect(states.at(-1)).toMatchObject({ query: 'cat', total: 4 })
     expect(session.next()).toBe(true)
   }))
+
+for (const mode of ['formatted', 'source'] as const)
+  test(`typing in ${mode} mode searches again only once typing pauses`, () =>
+    run((editor, session, states) => {
+      editor.setEditingMode(mode)
+      session.find('cat')
+      vi.useFakeTimers()
+      const searches = vi.spyOn(searchOf(editor), 'matches')
+      // The selection is on the first match, so the typed text replaces it.
+      for (const letter of 'dog') editor.insertText(letter, 1)
+      expect(states.at(-1)).toMatchObject({ current: 0, total: 3 })
+      editor.selectTextRange({
+        ...editor.textSnapshot().selection,
+        from: 0,
+        to: 0,
+      })
+      for (const letter of 'cat ') editor.insertText(letter, 1)
+      vi.advanceTimersByTime(249)
+      expect(searches).not.toHaveBeenCalled()
+      // Formatted mode counts from the highlights, which follow each edit; source mode moves the earlier matches past it.
+      expect(states.at(-1)).toMatchObject({
+        query: 'cat',
+        total: mode === 'formatted' ? 4 : 3,
+      })
+      vi.advanceTimersByTime(1)
+      expect(searches).toHaveBeenCalledTimes(1)
+      expect(states.at(-1)).toMatchObject({ query: 'cat', total: 4 })
+      expect(session.next()).toBe(true)
+      expect(session.state()).toMatchObject({ current: 2, total: 4 })
+      expect(searches).toHaveBeenCalledTimes(1)
+    }))
+
+test('closing a session cancels its pending search', () =>
+  run((editor, session) => {
+    session.find('cat')
+    vi.useFakeTimers()
+    const searches = vi.spyOn(searchOf(editor), 'matches')
+    editor.insertText('x', 1)
+    session.close()
+    vi.runAllTimers()
+    expect(searches).not.toHaveBeenCalled()
+  }))
+
+test('a query with more than 10,000 matches counts and highlights the first 10,000 and still reaches the rest', () =>
+  run(
+    (editor, session, states) => {
+      editor.selectTextRange({
+        ...editor.textSnapshot().selection,
+        from: 0,
+        to: 0,
+      })
+      expect(session.find('a')).toBe(true)
+      expect(states.at(-1)).toMatchObject({
+        current: 1,
+        total: 10_000,
+        capped: true,
+      })
+      expect(
+        document.querySelectorAll(
+          '.ProseMirror-search-match, .ProseMirror-active-search-match',
+        ),
+      ).toHaveLength(10_000)
+      expect(editor.searchMatches('a')).toHaveLength(10_005)
+      expect(session.previous()).toBe(true)
+      expect(editor.textSnapshot().selection).toMatchObject({
+        from: 20_008,
+        to: 20_009,
+      })
+      expect(session.state()).toMatchObject({
+        current: 10_005,
+        total: 10_005,
+        capped: false,
+      })
+      expect(session.next()).toBe(true)
+      expect(session.state()).toMatchObject({ current: 1 })
+      editor.selectTextRange({
+        ...editor.textSnapshot().selection,
+        from: 19_998,
+        to: 19_999,
+      })
+      expect(session.state()).toMatchObject({ current: 10_000 })
+      // The replacement still matches, so the next match is past the first 10,000.
+      expect(session.replace('a', 'A')).toBe(true)
+      expect(editor.textSnapshot().selection).toMatchObject({
+        from: 20_000,
+        to: 20_001,
+      })
+      expect(session.state()).toMatchObject({ current: 10_001 })
+    },
+    { ...input, text: 'a '.repeat(10_005) },
+  ))
+
+const highlightCount = () =>
+  document.querySelectorAll(
+    '.ProseMirror-search-match, .ProseMirror-active-search-match',
+  ).length
+
+test('deleting matches and undoing keeps every match highlighted', () =>
+  run(
+    (editor, session, states) => {
+      expect(session.find('a')).toBe(true)
+      expect(highlightCount()).toBe(4_000)
+      for (let round = 0; round < 3; round++) {
+        const matches = editor.searchMatches('a')
+        expect(
+          editor.replaceTextRange(
+            {
+              ...matches[0]!,
+              from: matches[500]!.from,
+              to: matches[3_500]!.to,
+            },
+            '',
+          ),
+        ).toBe(true)
+        expect(highlightCount()).toBe(editor.searchMatches('a').length)
+        expect(editor.undo(1)).toBe(true)
+        expect(highlightCount()).toBe(editor.searchMatches('a').length)
+        expect(highlightCount()).toBe(4_000)
+        expect(states.at(-1)).toMatchObject({ total: 4_000, capped: false })
+      }
+    },
+    { ...input, text: 'a '.repeat(4_000) },
+  ))
+
+test('edits to a capped note keep the first 10,000 matches highlighted', () =>
+  run(
+    (editor, session, states) => {
+      editor.selectTextRange({
+        ...editor.textSnapshot().selection,
+        from: 0,
+        to: 0,
+      })
+      expect(session.find('a')).toBe(true)
+      const last = () =>
+        document
+          .querySelector('.ProseMirror > p:last-child')!
+          .querySelectorAll('.ProseMirror-search-match').length
+      const edit = (from: number, to: number, text: string) => {
+        const matches = editor.searchMatches('a')
+        expect(
+          editor.replaceTextRange(
+            {
+              ...matches[0]!,
+              from: matches[from]!.from,
+              to: to < 0 ? matches[from]!.from : matches[to]!.to,
+            },
+            text,
+          ),
+        ).toBe(true)
+      }
+      const expectHighlights = (
+        matches: number,
+        highlights: number,
+        inLast: number,
+      ) => {
+        expect(editor.searchMatches('a')).toHaveLength(matches)
+        expect(highlightCount()).toBe(highlights)
+        expect(last()).toBe(inLast)
+        expect(states.at(-1)).toMatchObject({
+          total: highlights,
+          capped: matches > highlights,
+        })
+      }
+      expectHighlights(10_050, 10_000, 0)
+      edit(0, 0, 'b')
+      expectHighlights(10_049, 10_000, 1)
+      edit(49, 98, '')
+      expectHighlights(9_999, 9_999, 50)
+      edit(0, -1, 'a ')
+      expectHighlights(10_000, 10_000, 50)
+      edit(0, -1, 'a ')
+      expectHighlights(10_001, 10_000, 49)
+    },
+    { ...input, text: `${'a '.repeat(49)}a\n\n`.repeat(201) },
+  ))
 
 test('a reload keeps the query and a load clears it', () =>
   run((editor, session, states) => {
@@ -284,4 +462,28 @@ test('a direction other than next, previous or omitted is refused and changes no
     ).toBe(true)
     expect(session.find('cat', { direction: 'previous' })).toBe(true)
     expect(session.find('cat', { direction: 'next' })).toBe(true)
+  }))
+
+test('a query or replacement that is not text is refused and changes nothing', () =>
+  run((editor, session, states) => {
+    session.find('cat')
+    const before = session.state()
+    const { text, selection } = editor.textSnapshot()
+    const count = states.length
+    for (const value of [5, {}, ['a'], true, null, undefined]) {
+      const query = value as unknown as string
+      for (const call of [
+        () => session.find(query),
+        () => session.replace(query, 'dog'),
+        () => session.replace('cat', query),
+        () => session.replaceAll(query, 'dog'),
+        () => session.replaceAll('cat', query),
+      ])
+        expect(call).toThrow(
+          expect.objectContaining({ code: 'invalid-argument' }),
+        )
+    }
+    expect(session.state()).toEqual(before)
+    expect(editor.textSnapshot()).toMatchObject({ text, selection })
+    expect(states).toHaveLength(count)
   }))

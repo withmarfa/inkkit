@@ -7,6 +7,7 @@ export const importsOf = (editor: InkKitEditor) => editor['pasteController']
 export const documentOf = (editor: InkKitEditor) => editor['document']
 export const historyOf = (editor: InkKitEditor) => editor['history']
 export const diagnosticsOf = (editor: InkKitEditor) => editor['diagnostics']
+export const searchOf = (editor: InkKitEditor) => editor['search']
 
 async function mountFacade(text: string) {
   const { InkKitEditor } = await import('../src/core')

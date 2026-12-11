@@ -82,13 +82,16 @@ Give `events.linkMenu` a handler to replace the web view's context menu on a lin
 const field = document.querySelector<HTMLInputElement>('#find')!
 const count = document.querySelector<HTMLElement>('#find-count')!
 
-const search = editor.findSession(({ current, total }) => {
-  count.textContent = total ? `${current} of ${total}` : 'No results'
+const search = editor.findSession(({ current, total, capped }) => {
+  const of = capped ? `${total}+` : `${total}`
+  count.textContent = total ? `${current} of ${of}` : 'No results'
 })
 field.oninput = () => search.find(field.value)
 ```
 
 `next()` and `previous()` step through matches and wrap at the ends, and `replace(query, replacement)` and `replaceAll(query, replacement)` replace them. Each selects matches without taking focus from your field. Matching is literal and ignores case. Call `close()` when the bar closes.
+
+`total` can be a lower bound: [`FindState`](/reference/types) says when.
 
 ## Outline and slash menu
 
