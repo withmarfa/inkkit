@@ -91,7 +91,7 @@ field.oninput = () => search.find(field.value)
 
 `next()` and `previous()` step through matches and wrap at the ends, and `replace(query, replacement)` and `replaceAll(query, replacement)` replace them. Each selects matches without taking focus from your field. Matching is literal and ignores case. Call `close()` when the bar closes.
 
-InkKit counts and highlights at most 10,000 matches. Past that, `capped` is `true` and `total` is a lower bound, but `next()` and `previous()` still reach every match. While the person types, the handler hears a count that can leave out matches the edit touched, then the full count once typing pauses for 250 ms.
+`total` can be a lower bound: [`FindState`](/reference/types) says when.
 
 ## Outline and slash menu
 
