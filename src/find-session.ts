@@ -1,4 +1,4 @@
-import { expectOneOf, isOmitted, optionalRecord } from './errors'
+import { expectOneOf, expectString, isOmitted, optionalRecord } from './errors'
 import { matchLimit } from './search'
 import { InkKitError } from './types'
 import type {
@@ -86,6 +86,7 @@ export class EditorFindSession implements FindSession {
     expectedGeneration?: number,
   ): boolean {
     this.assertOpen()
+    expectString(query, 'query')
     const direction = findDirection(options)
     return this.command(expectedGeneration, () =>
       this.select(query, direction, expectedGeneration),
@@ -112,6 +113,8 @@ export class EditorFindSession implements FindSession {
     expectedGeneration?: number,
   ): boolean {
     this.assertOpen()
+    expectString(query, 'query')
+    expectString(replacement, 'replacement')
     return this.command(expectedGeneration, () => {
       const changed = this.restoring(expectedGeneration, () => {
         this.select(query, undefined, expectedGeneration)
@@ -143,6 +146,8 @@ export class EditorFindSession implements FindSession {
     expectedGeneration?: number,
   ): number {
     this.assertOpen()
+    expectString(query, 'query')
+    expectString(replacement, 'replacement')
     return this.command(expectedGeneration, () =>
       this.restoring(expectedGeneration, () => {
         this.select(query, undefined, expectedGeneration)

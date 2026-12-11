@@ -3,7 +3,7 @@ import { expect, test, vi } from 'vitest'
 import { remarkCtx, parserCtx } from '@milkdown/kit/core'
 import { preservationWork } from '../src/preserve'
 import { edit } from './edit-source'
-import { SearchQuery } from 'prosemirror-search'
+import { searchWork } from '../src/search'
 import { cleanSourceDoc } from '../src/source'
 
 test('typing beside a resolved footnote validates only its block', async () => {
@@ -33,11 +33,12 @@ test('an active query searches only changed blocks and does not search on select
     ) + '\n'
   await edit(source, ({ editor, caret, type, view }) => {
     editor.find('alpha')
-    const find = vi.spyOn(SearchQuery.prototype, 'findNext')
+    searchWork.blocks = 0
     caret('Paragraph 101')
-    expect(find).not.toHaveBeenCalled()
+    expect(searchWork.blocks).toBe(0)
     type('x')
-    expect(find.mock.calls.length).toBeLessThan(10)
+    expect(searchWork.blocks).toBeGreaterThan(0)
+    expect(searchWork.blocks).toBeLessThan(10)
     expect(
       view.dom.querySelectorAll(
         '.ProseMirror-search-match, .ProseMirror-active-search-match',
@@ -46,7 +47,6 @@ test('an active query searches only changed blocks and does not search on select
     expect(editor.snapshot().text).toBe(
       source.replace('Paragraph 101', 'Paragraph 101x'),
     )
-    find.mockRestore()
     editor.find('alpha')
     editor.insertText('beta', 1)
     expect(

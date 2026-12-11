@@ -37,9 +37,10 @@ interface HighlightState {
   query: SearchQuery
   range: TextMatch | null
   deco: DecorationSet
-  count: number
   capped: boolean
 }
+
+export const searchWork = { blocks: 0 }
 
 const matchClass = (active: boolean) => ({
   class: active
@@ -62,7 +63,7 @@ export function search(): Plugin {
         let deco = tr.docChanged
           ? current.deco.map(tr.mapping, tr.doc)
           : current.deco
-        let { count, capped } = current
+        let { capped } = current
         let from = tr.doc.content.size,
           to = 0
         if (tr.docChanged) {
@@ -78,9 +79,7 @@ export function search(): Plugin {
             const right = tr.doc.resolve(Math.min(tr.doc.content.size, to + 1))
             from = left.depth ? left.before(1) : left.pos
             to = right.depth ? right.after(1) : right.pos
-            const stale = deco.find(from, to)
-            deco = deco.remove(stale)
-            count -= stale.length
+            deco = deco.remove(deco.find(from, to))
             const added: Decoration[] = []
             for (const match of formattedMatches(
               state.doc,
@@ -88,16 +87,17 @@ export function search(): Plugin {
               from,
               to,
             )) {
-              if (count + added.length >= matchLimit) {
-                capped = true
-                break
-              }
               added.push(
                 Decoration.inline(match.from, match.to, matchClass(false)),
               )
+              if (added.length > matchLimit) break
             }
-            deco = deco.add(state.doc, added)
-            count += added.length
+            ;({ deco, capped } = firstMatches(
+              state.doc,
+              deco.add(state.doc, added),
+              current.query.search,
+              current.capped,
+            ))
           }
         }
         const previous = {
@@ -119,7 +119,7 @@ export function search(): Plugin {
           )
           deco = deco.remove(matches).add(state.doc, replacements)
         }
-        return { ...current, deco, count, capped }
+        return { ...current, deco, capped }
       },
     },
   })
@@ -148,9 +148,31 @@ function highlights(state: EditorState, query: SearchQuery): HighlightState {
     query,
     range: null,
     deco: DecorationSet.create(state.doc, deco),
-    count: deco.length,
     capped,
   }
+}
+
+// Keeps the highlights the first `matchLimit` matches, as the session counts them. The set is counted again because mapping drops a decoration whose text was deleted.
+function firstMatches(
+  doc: ProseNode,
+  deco: DecorationSet,
+  pattern: string,
+  capped: boolean,
+): { deco: DecorationSet; capped: boolean } {
+  const items = deco.find()
+  if (items.length > matchLimit) {
+    items.sort((left, right) => left.from - right.from)
+    return { deco: deco.remove(items.slice(matchLimit)), capped: true }
+  }
+  if (!capped) return { deco, capped }
+  const end = items.reduce((last, item) => Math.max(last, item.to), 0)
+  const added: Decoration[] = []
+  for (const match of formattedMatches(doc, pattern, end)) {
+    if (items.length + added.length === matchLimit)
+      return { deco: deco.add(doc, added), capped: true }
+    added.push(Decoration.inline(match.from, match.to, matchClass(false)))
+  }
+  return { deco: deco.add(doc, added), capped: false }
 }
 
 export function highlighted(
@@ -327,6 +349,7 @@ export function* formattedMatches(
   if (!pattern) return
   const expression = new RegExp(pattern, 'giu')
   for (const [block, start] of textblocks(doc, 0, from, to)) {
+    searchWork.blocks++
     const text = blockText(block).slice(
       0,
       Math.min(block.content.size, to - start),
