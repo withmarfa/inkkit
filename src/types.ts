@@ -436,7 +436,7 @@ export interface FindState extends DocumentVersion {
   query: string
   /** The position, from 1, of the match the selection covers exactly, or 0. */
   current: number
-  /** The number of matches, or a lower bound when `capped` is `true`. */
+  /** The number of matches, or a lower bound when `capped` is `true` or while an edit's count waits for typing to pause. */
   total: number
   /** Whether counting stopped at 10,000 matches. Matches past the first 10,000 are not highlighted, and `current` is 0 on one of them. */
   capped: boolean
