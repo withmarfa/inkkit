@@ -48,6 +48,10 @@ export class EditorText {
     this.textScope = scope
   }
 
+  id(): string {
+    return `${this.textIdentity}:${this.runtime.capture().key}`
+  }
+
   scope(): TextScope {
     const { key } = this.runtime.capture()
     if (this.textScope?.key !== key)

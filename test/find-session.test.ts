@@ -1,10 +1,11 @@
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 import {
   InkKitEditor,
   type DocumentInput,
   type FindSession,
   type FindState,
 } from '../src/core'
+import { searchOf } from './editor-access'
 
 const input: DocumentInput = {
   documentId: 'find',
@@ -19,16 +20,18 @@ async function run(
     session: FindSession,
     states: FindState[],
   ) => void | Promise<void>,
+  document_: DocumentInput = input,
 ) {
   const root = document.createElement('div')
   document.body.append(root)
   const editor = await InkKitEditor.mount(root, { changed() {} })
   const states: FindState[] = []
   try {
-    editor.loadDocument(input)
+    editor.loadDocument(document_)
     const session = editor.findSession((state) => states.push(state))
     await body(editor, session, states)
   } finally {
+    vi.useRealTimers()
     await editor.destroy()
     root.remove()
   }
@@ -154,6 +157,84 @@ test('edits, undo and mode changes refresh the state without a call', () =>
     expect(states.at(-1)).toMatchObject({ query: 'cat', total: 4 })
     expect(session.next()).toBe(true)
   }))
+
+for (const mode of ['formatted', 'source'] as const)
+  test(`typing in ${mode} mode searches again only once typing pauses`, () =>
+    run((editor, session, states) => {
+      editor.setEditingMode(mode)
+      session.find('cat')
+      vi.useFakeTimers()
+      const searches = vi.spyOn(searchOf(editor), 'matches')
+      // The selection is on the first match, so the typed text replaces it.
+      for (const letter of 'dog') editor.insertText(letter, 1)
+      expect(states.at(-1)).toMatchObject({ current: 0, total: 3 })
+      editor.selectTextRange({
+        ...editor.textSnapshot().selection,
+        from: 0,
+        to: 0,
+      })
+      for (const letter of 'cat ') editor.insertText(letter, 1)
+      vi.advanceTimersByTime(249)
+      expect(searches).not.toHaveBeenCalled()
+      // Formatted mode counts from the highlights, which follow each edit; source mode moves the earlier matches past it.
+      expect(states.at(-1)).toMatchObject({
+        query: 'cat',
+        total: mode === 'formatted' ? 4 : 3,
+      })
+      vi.advanceTimersByTime(1)
+      expect(searches).toHaveBeenCalledTimes(1)
+      expect(states.at(-1)).toMatchObject({ query: 'cat', total: 4 })
+      expect(session.next()).toBe(true)
+      expect(session.state()).toMatchObject({ current: 2, total: 4 })
+      expect(searches).toHaveBeenCalledTimes(1)
+    }))
+
+test('closing a session cancels its pending search', () =>
+  run((editor, session) => {
+    session.find('cat')
+    vi.useFakeTimers()
+    const searches = vi.spyOn(searchOf(editor), 'matches')
+    editor.insertText('x', 1)
+    session.close()
+    vi.runAllTimers()
+    expect(searches).not.toHaveBeenCalled()
+  }))
+
+test('a query with more than 10,000 matches counts and highlights the first 10,000 and still reaches the rest', () =>
+  run(
+    (editor, session, states) => {
+      editor.selectTextRange({
+        ...editor.textSnapshot().selection,
+        from: 0,
+        to: 0,
+      })
+      expect(session.find('a')).toBe(true)
+      expect(states.at(-1)).toMatchObject({
+        current: 1,
+        total: 10_000,
+        capped: true,
+      })
+      expect(
+        document.querySelectorAll(
+          '.ProseMirror-search-match, .ProseMirror-active-search-match',
+        ),
+      ).toHaveLength(10_000)
+      expect(editor.searchMatches('a')).toHaveLength(10_005)
+      expect(session.previous()).toBe(true)
+      expect(editor.textSnapshot().selection).toMatchObject({
+        from: 20_008,
+        to: 20_009,
+      })
+      expect(session.state()).toMatchObject({
+        current: 10_005,
+        total: 10_005,
+        capped: false,
+      })
+      expect(session.next()).toBe(true)
+      expect(session.state()).toMatchObject({ current: 1 })
+    },
+    { ...input, text: 'a '.repeat(10_005) },
+  ))
 
 test('a reload keeps the query and a load clears it', () =>
   run((editor, session, states) => {

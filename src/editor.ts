@@ -1990,13 +1990,38 @@ export class InkKitEditor<F extends DocumentFormat = TextDocumentFormat> {
       : count
   }
 
-  /** Opens a find session, which reports its match count and position to `onChange`. Open one per editor: the editor has one set of highlights. */
+  /**
+   * Opens a find session, which reports its match count and position to `onChange`. Open one per editor: the editor has one set of highlights.
+   *
+   * While the person types, `onChange` hears a count that can leave out matches the edit touched, then the full count once typing pauses for 250 ms. `state()` always searches in full.
+   */
   findSession(onChange: (state: FindState) => void): FindSession {
     this.assertAlive()
     if (typeof onChange !== 'function')
       throw invalidArgument('onChange must be a function')
     const session = new EditorFindSession(
-      this,
+      {
+        textSnapshot: (expectedGeneration) =>
+          this.textSnapshot(expectedGeneration),
+        textId: () => this.text.id(),
+        matches: (text, limit, expectedGeneration) => {
+          this.assertAlive()
+          this.assertCurrent(expectedGeneration)
+          const scope = this.text.scope()
+          return this.search.matches(text, scope.id, scope.projection, limit)
+        },
+        live: (query, previous) => {
+          const live = this.search.live(query, previous)
+          return live && { ...this.session.version(), ...live }
+        },
+        find: (text, expectedGeneration) => this.find(text, expectedGeneration),
+        replace: (search, replacement, expectedGeneration) =>
+          this.replace(search, replacement, expectedGeneration),
+        replaceAll: (search, replacement, expectedGeneration) =>
+          this.replaceAll(search, replacement, expectedGeneration),
+        selectTextRange: (range, options) =>
+          this.selectTextRange(range, options),
+      },
       (state) => {
         try {
           onChange(state)

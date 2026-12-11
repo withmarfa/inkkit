@@ -4,10 +4,13 @@ import { InkKitError, type TextRange } from './types'
 import type { SessionCapture } from './session'
 import { rawOffset, normalizedOffset } from './source'
 import { projectionPosition, type TextProjection } from './text-ranges'
+import { matchingTextEdges } from './text-edges'
 import {
   findLiteral,
-  literalMatches,
+  eachLiteralMatch,
   formattedMatches,
+  escapedPattern,
+  highlighted,
   findFormatted,
   replaceLiteral,
   replaceFormatted,
@@ -65,12 +68,16 @@ export class EditorSearch {
     text: string,
     snapshotId: string,
     projection: TextProjection,
+    limit = Infinity,
   ): readonly TextRange[] {
     const raw = this.runtime.literal() ? this.runtime.currentText() : undefined
-    const matches =
-      raw === undefined
-        ? formattedMatches(this.runtime.view().state, text)
-        : literalMatches(raw, text)
+    const matches: { from: number; to: number }[] = []
+    for (const match of raw === undefined
+      ? formattedMatches(this.runtime.view().state.doc, escapedPattern(text))
+      : eachLiteralMatch(raw, text)) {
+      if (matches.length === limit) break
+      matches.push(match)
+    }
     let rawPosition = 0,
       normalizedPosition = 0,
       spanIndex = 0
@@ -113,6 +120,37 @@ export class EditorSearch {
         })
       }),
     )
+  }
+
+  live(
+    query: string,
+    previous: {
+      mode: 'source' | 'formatted'
+      text: string
+      matches: readonly TextRange[]
+      capped: boolean
+    },
+  ): { current: number; total: number; capped: boolean } | undefined {
+    if (!this.runtime.literal())
+      return highlighted(this.runtime.view().state, query)
+    if (previous.mode !== 'source') return undefined
+    const element = this.runtime.element()
+    const text = element.value
+    const { prefix, suffix } = matchingTextEdges(previous.text, text)
+    const shift = text.length - previous.text.length
+    let total = 0,
+      current = 0
+    for (const match of previous.matches) {
+      let { from, to } = match
+      if (from >= previous.text.length - suffix) {
+        from += shift
+        to += shift
+      } else if (to > prefix) continue
+      total++
+      if (from === element.selectionStart && to === element.selectionEnd)
+        current = total
+    }
+    return { current, total, capped: previous.capped }
   }
 
   find(text: string): boolean {

@@ -1,15 +1,37 @@
 import { expectOneOf, isOmitted, optionalRecord } from './errors'
+import { matchLimit } from './search'
 import { InkKitError } from './types'
 import type {
+  DocumentVersion,
   FindSession,
   FindState,
   ReadableTextSnapshot,
   TextRange,
 } from './types'
 
+interface Search {
+  snapshotId: string
+  query: string
+  mode: ReadableTextSnapshot['mode']
+  text: string
+  matches: readonly TextRange[]
+  capped: boolean
+}
+
 export interface FindHost {
   textSnapshot(expectedGeneration?: number): ReadableTextSnapshot
-  searchMatches(text: string, expectedGeneration?: number): readonly TextRange[]
+  textId(): string
+  matches(
+    text: string,
+    limit: number,
+    expectedGeneration?: number,
+  ): readonly TextRange[]
+  live(
+    query: string,
+    previous: Search,
+  ):
+    | (DocumentVersion & { current: number; total: number; capped: boolean })
+    | undefined
   find(text: string, expectedGeneration?: number): boolean
   replace(
     search: string,
@@ -27,6 +49,9 @@ export interface FindHost {
   ): void
 }
 
+// Longer than the gap between keys at 50 words a minute, so a search waits for a pause in typing.
+const searchDelay = 250
+
 const transient: readonly string[] = [
   'destroyed',
   'not-ready',
@@ -40,11 +65,8 @@ export class EditorFindSession implements FindSession {
   private reported = ''
   private closed = false
   private busy = false
-  private cached?: {
-    snapshotId: string
-    query: string
-    matches: readonly TextRange[]
-  }
+  private cached?: Search
+  private pending?: ReturnType<typeof setTimeout>
 
   constructor(
     private readonly host: FindHost,
@@ -97,13 +119,18 @@ export class EditorFindSession implements FindSession {
       })
       // Even a match that needed no change is passed over, so repeated replacing reaches the end.
       const snapshot = this.host.textSnapshot(expectedGeneration)
-      const matches = this.matches(
+      const after = (matches: readonly TextRange[]) =>
+        matches.find((range) => range.from >= snapshot.selection.to)
+      const { matches, capped } = this.search(
         query,
-        snapshot.snapshotId,
+        snapshot,
         expectedGeneration,
       )
       const following =
-        matches.find((range) => range.from >= snapshot.selection.to) ??
+        after(matches) ??
+        (capped
+          ? after(this.searchAll(query, snapshot, expectedGeneration).matches)
+          : undefined) ??
         matches[0]
       if (following) this.host.selectTextRange(following, { reveal: true })
       return changed
@@ -135,6 +162,7 @@ export class EditorFindSession implements FindSession {
   close(): void {
     if (this.closed) return
     this.closed = true
+    this.cancelSearch()
     this.detach(this)
     if (!this.text) return
     try {
@@ -145,35 +173,37 @@ export class EditorFindSession implements FindSession {
     }
   }
 
-  refresh(expectedGeneration?: number): void {
+  refresh(): void {
     if (this.closed || this.busy) return
-    let state: FindState
-    try {
-      state = this.measure(expectedGeneration)
-    } catch (error) {
-      if (error instanceof InkKitError && transient.includes(error.code)) return
-      throw error
+    this.cancelSearch()
+    const cached = this.cached
+    const live =
+      this.text &&
+      cached?.query === this.text &&
+      cached.snapshotId !== this.host.textId()
+        ? this.host.live(this.text, cached)
+        : undefined
+    if (!live) {
+      this.settle()
+      return
     }
-    const key = JSON.stringify([
-      state.documentId,
-      state.generation,
-      state.query,
-      state.current,
-      state.total,
-    ])
-    if (key === this.reported) return
-    this.reported = key
-    this.onChange(state)
+    this.pending = setTimeout(() => {
+      this.pending = undefined
+      if (!this.busy) this.settle()
+    }, searchDelay)
+    this.report({ ...live, query: this.text })
   }
 
   reset(): void {
     this.text = ''
     this.cached = undefined
+    this.cancelSearch()
   }
 
   reapply(): void {
     if (this.closed) return
     this.cached = undefined
+    this.cancelSearch()
     if (!this.text) return
     this.busy = true
     try {
@@ -186,6 +216,37 @@ export class EditorFindSession implements FindSession {
     } finally {
       this.busy = false
     }
+  }
+
+  private settle(expectedGeneration?: number): void {
+    if (this.closed) return
+    let state: FindState
+    try {
+      state = this.measure(expectedGeneration)
+    } catch (error) {
+      if (error instanceof InkKitError && transient.includes(error.code)) return
+      throw error
+    }
+    this.report(state)
+  }
+
+  private report(state: FindState): void {
+    const key = JSON.stringify([
+      state.documentId,
+      state.generation,
+      state.query,
+      state.current,
+      state.total,
+      state.capped,
+    ])
+    if (key === this.reported) return
+    this.reported = key
+    this.onChange(state)
+  }
+
+  private cancelSearch(): void {
+    clearTimeout(this.pending)
+    this.pending = undefined
   }
 
   private assertOpen(): void {
@@ -202,10 +263,11 @@ export class EditorFindSession implements FindSession {
       return result
     } finally {
       this.busy = false
-      if (!failed) this.refresh(expectedGeneration)
+      this.cancelSearch()
+      if (!failed) this.settle(expectedGeneration)
       else
         try {
-          this.refresh(expectedGeneration)
+          this.settle(expectedGeneration)
         } catch {
           // The command's own failure is the one to report.
         }
@@ -218,31 +280,22 @@ export class EditorFindSession implements FindSession {
     expectedGeneration?: number,
   ): boolean {
     const snapshot = this.host.textSnapshot(expectedGeneration)
-    const matches = this.matches(query, snapshot.snapshotId, expectedGeneration)
     const changedQuery = query !== this.text
-    const selected = matches.findIndex((range) =>
-      sameRange(range, snapshot.selection),
+    const counted = this.search(query, snapshot, expectedGeneration)
+    let { matches } = counted
+    let index = choose(
+      matches,
+      snapshot.selection,
+      changedQuery,
+      direction,
+      counted.capped,
     )
-    let index = selected
-    if (changedQuery || index < 0) {
-      if (direction === 'previous') {
-        index = -1
-        for (let at = matches.length - 1; at >= 0; at -= 1)
-          if (matches[at]!.to <= snapshot.selection.from) {
-            index = at
-            break
-          }
-        if (index < 0) index = matches.length - 1
-      } else {
-        index = matches.findIndex(
-          (range) => range.from >= snapshot.selection.from,
-        )
-        if (index < 0) index = 0
-      }
-    } else if (direction)
+    if (index === undefined) {
+      matches = this.searchAll(query, snapshot, expectedGeneration).matches
       index =
-        (index + (direction === 'next' ? 1 : -1) + matches.length) %
-        matches.length
+        choose(matches, snapshot.selection, changedQuery, direction, false) ??
+        -1
+    }
     // A query change sets the selection to the next match; stepping only moves it.
     const match = matches[index]
     this.settling(() => {
@@ -271,9 +324,9 @@ export class EditorFindSession implements FindSession {
 
   private measure(expectedGeneration?: number): FindState {
     const snapshot = this.host.textSnapshot(expectedGeneration)
-    const matches = this.matches(
+    const { matches, capped } = this.search(
       this.text,
-      snapshot.snapshotId,
+      snapshot,
       expectedGeneration,
     )
     return {
@@ -284,23 +337,83 @@ export class EditorFindSession implements FindSession {
       current:
         matches.findIndex((range) => sameRange(range, snapshot.selection)) + 1,
       total: matches.length,
+      capped,
     }
   }
 
-  private matches(
+  private search(
     query: string,
-    snapshotId: string,
+    snapshot: ReadableTextSnapshot,
     expectedGeneration?: number,
-  ): readonly TextRange[] {
-    if (!query) return []
-    if (this.cached?.snapshotId !== snapshotId || this.cached.query !== query)
+  ): Search {
+    const { snapshotId, mode, text } = snapshot
+    if (!query)
+      return { snapshotId, query, mode, text, matches: [], capped: false }
+    if (this.cached?.snapshotId !== snapshotId || this.cached.query !== query) {
+      const matches = this.host.matches(
+        query,
+        matchLimit + 1,
+        expectedGeneration,
+      )
+      const capped = matches.length > matchLimit
       this.cached = {
         snapshotId,
         query,
-        matches: this.host.searchMatches(query, expectedGeneration),
+        mode,
+        text,
+        matches: capped ? matches.slice(0, matchLimit) : matches,
+        capped,
       }
-    return this.cached.matches
+    }
+    return this.cached
   }
+
+  private searchAll(
+    query: string,
+    snapshot: ReadableTextSnapshot,
+    expectedGeneration?: number,
+  ): Search {
+    this.cached = {
+      snapshotId: snapshot.snapshotId,
+      query,
+      mode: snapshot.mode,
+      text: snapshot.text,
+      matches: this.host.matches(query, Infinity, expectedGeneration),
+      capped: false,
+    }
+    return this.cached
+  }
+}
+
+function choose(
+  matches: readonly TextRange[],
+  selection: TextRange,
+  changedQuery: boolean,
+  direction: 'next' | 'previous' | undefined,
+  capped: boolean,
+): number | undefined {
+  const selected = changedQuery
+    ? -1
+    : matches.findIndex((range) => sameRange(range, selection))
+  if (selected >= 0) {
+    if (!direction) return selected
+    const index = selected + (direction === 'next' ? 1 : -1)
+    if (index >= 0 && index < matches.length) return index
+    return capped ? undefined : (index + matches.length) % matches.length
+  }
+  if (direction === 'previous') {
+    let index = -1
+    for (let at = matches.length - 1; at >= 0; at -= 1)
+      if (matches[at]!.to <= selection.from) {
+        index = at
+        break
+      }
+    if (capped && (index < 0 || index === matches.length - 1)) return undefined
+    return index < 0 ? matches.length - 1 : index
+  }
+  const index = matches.findIndex((range) => range.from >= selection.from)
+  if (index >= 0) return index
+  return capped ? undefined : 0
 }
 
 /** A web view bridge sends `null` for a missing value; any other value would otherwise step as `next` silently. */

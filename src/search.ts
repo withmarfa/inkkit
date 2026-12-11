@@ -31,32 +31,38 @@ interface LiteralReplacement extends TextMatch {
   count: number
 }
 
+export const matchLimit = 10_000
+
 interface HighlightState {
   query: SearchQuery
   range: TextMatch | null
   deco: DecorationSet
+  count: number
+  capped: boolean
 }
+
+const matchClass = (active: boolean) => ({
+  class: active
+    ? 'ProseMirror-active-search-match'
+    : 'ProseMirror-search-match',
+})
 
 export function search(): Plugin {
   const original = baseSearch()
   return new Plugin<HighlightState>({
     ...original.spec,
     state: {
-      init: original.spec.state!.init,
+      init: (_config, state) =>
+        highlights(state, new SearchQuery({ search: '' })),
       apply(tr, current, oldState, state) {
-        if (tr.getMeta(original) || current.range)
-          return original.spec.state!.apply.call(
-            this,
-            tr,
-            current,
-            oldState,
-            state,
-          )
+        const set = tr.getMeta(original) as { query: SearchQuery } | undefined
+        if (set) return highlights(state, set.query)
         if (!current.query.valid || (!tr.docChanged && !tr.selectionSet))
           return current
         let deco = tr.docChanged
           ? current.deco.map(tr.mapping, tr.doc)
           : current.deco
+        let { count, capped } = current
         let from = tr.doc.content.size,
           to = 0
         if (tr.docChanged) {
@@ -72,19 +78,26 @@ export function search(): Plugin {
             const right = tr.doc.resolve(Math.min(tr.doc.content.size, to + 1))
             from = left.depth ? left.before(1) : left.pos
             to = right.depth ? right.after(1) : right.pos
-            deco = deco.remove(deco.find(from, to))
+            const stale = deco.find(from, to)
+            deco = deco.remove(stale)
+            count -= stale.length
             const added: Decoration[] = []
-            for (let position = from; position < to;) {
-              const match = current.query.findNext(state, position, to)
-              if (!match) break
+            for (const match of formattedMatches(
+              state.doc,
+              current.query.search,
+              from,
+              to,
+            )) {
+              if (count + added.length >= matchLimit) {
+                capped = true
+                break
+              }
               added.push(
-                Decoration.inline(match.from, match.to, {
-                  class: 'ProseMirror-search-match',
-                }),
+                Decoration.inline(match.from, match.to, matchClass(false)),
               )
-              position = Math.max(match.to, position + 1)
             }
             deco = deco.add(state.doc, added)
+            count += added.length
           }
         }
         const previous = {
@@ -102,30 +115,84 @@ export function search(): Plugin {
                 item.from === selection.from && item.to === selection.to,
             )
           const replacements = matches.map((item) =>
-            Decoration.inline(item.from, item.to, {
-              class: active
-                ? 'ProseMirror-active-search-match'
-                : 'ProseMirror-search-match',
-            }),
+            Decoration.inline(item.from, item.to, matchClass(active)),
           )
           deco = deco.remove(matches).add(state.doc, replacements)
         }
-        return { ...current, deco }
+        return { ...current, deco, count, capped }
       },
     },
   })
 }
 
-function escapedPattern(text: string): string {
+function highlights(state: EditorState, query: SearchQuery): HighlightState {
+  const deco: Decoration[] = []
+  let capped = false
+  if (query.valid) {
+    const { from, to } = state.selection
+    for (const match of formattedMatches(state.doc, query.search)) {
+      if (deco.length === matchLimit) {
+        capped = true
+        break
+      }
+      deco.push(
+        Decoration.inline(
+          match.from,
+          match.to,
+          matchClass(match.from === from && match.to === to),
+        ),
+      )
+    }
+  }
+  return {
+    query,
+    range: null,
+    deco: DecorationSet.create(state.doc, deco),
+    count: deco.length,
+    capped,
+  }
+}
+
+export function highlighted(
+  state: EditorState,
+  search: string,
+): { current: number; total: number; capped: boolean } | undefined {
+  const highlight = getSearchState(state) as HighlightState | undefined
+  if (
+    !search ||
+    !highlight?.query.valid ||
+    highlight.query.search !== escapedPattern(search)
+  )
+    return undefined
+  const { from, to } = state.selection
+  const items = highlight.deco.find()
+  let before = 0,
+    selected = false
+  for (const item of items) {
+    if (item.from < from) before++
+    else if (item.from === from && item.to === to) selected = true
+  }
+  return {
+    current: selected ? before + 1 : 0,
+    total: items.length,
+    capped: highlight.capped,
+  }
+}
+
+export function escapedPattern(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
-export function literalMatches(text: string, search: string): TextMatch[] {
-  if (!search) return []
+export function* eachLiteralMatch(
+  text: string,
+  search: string,
+): Generator<TextMatch> {
+  if (!search) return
   const pattern = new RegExp(escapedPattern(search), 'giu')
-  return [...text.matchAll(pattern)].map((match) => ({
-    from: match.index,
-    to: match.index + match[0].length,
-  }))
+  for (const match of text.matchAll(pattern))
+    yield { from: match.index, to: match.index + match[0].length }
+}
+export function literalMatches(text: string, search: string): TextMatch[] {
+  return [...eachLiteralMatch(text, search)]
 }
 export function findLiteral(
   text: string,
@@ -191,40 +258,89 @@ function formattedQuery(text: string): SearchQuery {
     search: escapedPattern(text),
     regexp: true,
     literal: true,
-    filter: (state, match) => {
-      const from = state.doc.resolve(match.from)
-      const to = state.doc.resolve(match.to)
-      if (from.parent !== to.parent || !from.parent.inlineContent) return false
-      if (
-        ['comment_inline', 'comment_block', 'reference_definition'].includes(
-          from.parent.type.name,
-        )
-      )
-        return false
-      const content = state.doc.slice(match.from, match.to).content
-      let textOnly = true
-      content.forEach((node) => {
-        if (!node.isText) textOnly = false
-      })
-      return textOnly
-    },
+    filter: (state, match) => accepted(state.doc, match.from, match.to),
   })
 }
-export function formattedMatches(
-  state: EditorState,
-  text: string,
-): TextMatch[] {
-  if (!text) return []
-  const query = formattedQuery(text)
-  const matches: TextMatch[] = []
-  if (!query.valid) return matches
-  for (let position = 0; ;) {
-    const match = query.findNext(state, position)
-    if (!match) break
-    matches.push({ from: match.from, to: match.to })
-    position = match.to
+
+// Positions are relative to the content of `node`, so a caller holding the textblock resolves it without walking the document.
+function accepted(node: ProseNode, from: number, to: number): boolean {
+  const start = node.resolve(from)
+  const end = node.resolve(to)
+  if (start.parent !== end.parent || !start.parent.inlineContent) return false
+  if (
+    ['comment_inline', 'comment_block', 'reference_definition'].includes(
+      start.parent.type.name,
+    )
+  )
+    return false
+  let textOnly = true
+  node.slice(from, to).content.forEach((child) => {
+    if (!child.isText) textOnly = false
+  })
+  return textOnly
+}
+
+const blockTexts = new WeakMap<ProseNode, string>()
+// The text prosemirror-search 1.1.1 matches against, so positions agree with its `findNext`.
+function blockText(node: ProseNode): string {
+  let text = blockTexts.get(node)
+  if (text !== undefined) return text
+  text = ''
+  for (let index = 0; index < node.childCount; index++) {
+    const child = node.child(index)
+    if (child.isText) text += child.text
+    else if (child.isLeaf) text += '\ufffc'
+    else text += ` ${blockText(child)} `
   }
-  return matches
+  blockTexts.set(node, text)
+  return text
+}
+
+function* textblocks(
+  node: ProseNode,
+  start: number,
+  from: number,
+  to: number,
+): Generator<[ProseNode, number]> {
+  for (
+    let index = 0, position = start;
+    index < node.childCount && position < to;
+    index++
+  ) {
+    const child = node.child(index)
+    const end = position + child.nodeSize
+    if (end > from) {
+      if (child.inlineContent) yield [child, position + 1]
+      else if (!child.isLeaf) yield* textblocks(child, position + 1, from, to)
+    }
+    position = end
+  }
+}
+
+// One pass over the document: `SearchQuery.findNext` in prosemirror-search 1.1.1 scans from the first block on every call.
+export function* formattedMatches(
+  doc: ProseNode,
+  pattern: string,
+  from = 0,
+  to = doc.content.size,
+): Generator<TextMatch> {
+  if (!pattern) return
+  const expression = new RegExp(pattern, 'giu')
+  for (const [block, start] of textblocks(doc, 0, from, to)) {
+    const text = blockText(block).slice(
+      0,
+      Math.min(block.content.size, to - start),
+    )
+    expression.lastIndex = Math.max(0, from - start)
+    for (;;) {
+      const match = expression.exec(text)
+      if (!match) break
+      const end = match.index + match[0].length
+      if (accepted(block, match.index, end))
+        yield { from: start + match.index, to: start + end }
+      else expression.lastIndex = match.index + 1
+    }
+  }
 }
 
 export function findFormatted(view: EditorView, text: string): boolean {
@@ -282,14 +398,8 @@ export function replaceFormatted(
   const query = formattedQuery(search)
   if (!query.valid) return 0
   const matches: TextMatch[] = []
-  if (all) {
-    for (let position = 0; ;) {
-      const match = query.findNext(state, position)
-      if (!match) break
-      matches.push(match)
-      position = match.to
-    }
-  } else {
+  if (all) matches.push(...formattedMatches(state.doc, query.search))
+  else {
     const selection = state.selection
     const current = query.findNext(state, selection.from, selection.to)
     const match =
