@@ -1,6 +1,6 @@
 {
   "name": "@withmarfa/inkkit",
-  "version": "0.8.8",
+  "version": "0.8.9",
   "description": "A preserving Markdown editor for offline web views and the web",
   "license": "MIT",
   "type": "module",
