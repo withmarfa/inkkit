@@ -152,7 +152,7 @@ function highlights(state: EditorState, query: SearchQuery): HighlightState {
   }
 }
 
-// Keeps the highlights the first `matchLimit` matches, as the session counts them. The set is counted again because mapping drops a decoration whose text was deleted.
+// Counted again rather than kept as a running count: mapping drops a decoration whose text was deleted.
 function firstMatches(
   doc: ProseNode,
   deco: DecorationSet,
