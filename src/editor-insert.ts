@@ -15,7 +15,7 @@ import { replacementMarks } from './text-input'
 import { htmlBreakAt } from './hard-break'
 import { imagePlacement } from './image-blocks'
 import { blockDropRange } from './drop-placement'
-import { finalBreakBlocks } from './paste-final-break'
+import { withFinalBreaks } from './paste-final-break'
 
 export function insertPlainText(
   view: EditorView,
@@ -39,22 +39,16 @@ export function insertPlainText(
       return
     }
     const { $to } = view.state.selection
-    const atEnd = $to.parentOffset === $to.parent.content.size
-    let breaks = 0
-    if (pasted && !inHiddenComment && atEnd)
-      while (children.at(-1)?.type === schema.nodes.hardbreak) {
-        children.pop()
-        breaks++
-      }
-    const content = Fragment.from([
-      schema.nodes.paragraph!.create(null, children),
-      ...finalBreakBlocks(schema, breaks, $to),
-    ])
+    const paragraph = new Slice(
+      Fragment.from(schema.nodes.paragraph!.create(null, children)),
+      1,
+      1,
+    )
+    const content =
+      pasted && !inHiddenComment ? withFinalBreaks(paragraph, $to) : paragraph
     const transaction = inHiddenComment
-      ? insertAfterHiddenComment(view.state, content)
-      : view.state.tr
-          .replaceSelection(new Slice(content, 1, 1))
-          .scrollIntoView()
+      ? insertAfterHiddenComment(view.state, content.content)
+      : view.state.tr.replaceSelection(content).scrollIntoView()
     if (!transaction) return
     const isolated = lines.length > 1
     view.dispatch(isolated ? closeHistory(transaction) : transaction)

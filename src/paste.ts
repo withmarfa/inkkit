@@ -53,7 +53,7 @@ import { commentProvenance, isComment, literalCommentSpans } from './comments'
 import { showsWikiTarget } from './linked-syntax'
 import { showsFenceInfo } from './code-fences'
 import { coded } from './errors'
-import { finalBreakBlocks } from './paste-final-break'
+import { insideText, withFinalBreaks } from './paste-final-break'
 import { distinctImages } from './image-identity'
 import {
   InkKitError,
@@ -614,6 +614,10 @@ export class PasteController {
             if (!slice.content.size && input.text.trim()) {
               slice = plainSlice(schema, input.text)
               fromHtml = false
+            } else if (!slice.content.size && /^[\r\n]+$/.test(input.text)) {
+              source = input.text
+              slice = joinable(ctx.get(parserCtx)(source).content)
+              fromHtml = false
             }
           }
         }
@@ -722,78 +726,50 @@ export class PasteController {
           slice.openEnd,
         )
       }
-      if (target) {
-        this.insertBlocks(
-          view,
-          slice,
-          dropRange(view.state.doc, anchor),
-          fromHtml,
-        )
-        return
-      }
       const insertion = view.state.doc.resolve(anchor.from)
-      // Joining the first block into an empty paragraph could lose a wrapper whose only content was empty.
-      if (
-        anchor.from === anchor.to &&
-        insertion.depth === 1 &&
-        insertion.parent.type.name === 'paragraph' &&
-        insertion.parent.content.size === 0 &&
-        slice.content.firstChild?.isBlock
-      ) {
-        this.insertBlocks(
-          view,
-          slice,
-          { from: insertion.before(), to: insertion.after() },
-          fromHtml,
-        )
-        return
-      }
-      // An isolated block such as a table cannot fit inside an empty paragraph, so that block is replaced instead of keeping a spacer.
-      if (
+      // Joining the first block into an empty paragraph could lose a wrapper whose only content was empty, and an isolated block such as a table cannot fit inside one, so the paragraph is replaced.
+      const replacesParagraph =
+        !target &&
         anchor.from === anchor.to &&
         insertion.parent.type.name === 'paragraph' &&
         insertion.parent.content.size === 0 &&
-        slice.content.firstChild?.isBlock &&
-        slice.content.firstChild.type.spec.isolating
-      ) {
+        slice.content.firstChild?.isBlock === true &&
+        (insertion.depth === 1 ||
+          slice.content.firstChild.type.spec.isolating === true)
+      const range = target
+        ? dropRange(view.state.doc, anchor)
+        : replacesParagraph
+          ? { from: insertion.before(), to: insertion.after() }
+          : anchor
+      const $to = view.state.doc.resolve(range.to)
+      if (source != null && insideText($to))
+        slice = withInnerBreaks(slice, source, schema, markdown == null)
+      slice = withFinalBreaks(
+        slice,
+        $to,
+        source != null && !insideText($to)
+          ? sourceBreaks(slice, source, markdown == null)
+          : 0,
+      )
+      if (target || (replacesParagraph && insertion.depth === 1))
+        this.insertBlocks(view, slice, range, fromHtml)
+      else
         this.dispatch(
           view,
           caretAfterInsertion(
             view.state.tr.replaceRange(
-              insertion.before(),
-              insertion.after(),
-              new Slice(slice.content, 0, 0),
-            ),
-            view,
-          )
-            .setMeta(importedLinksMeta, fromHtml)
-            .scrollIntoView(),
-        )
-      } else
-        this.dispatch(
-          view,
-          caretAfterInsertion(
-            view.state.tr.replaceRange(
-              anchor.from,
-              anchor.to,
-              source == null
-                ? withHtmlFinalBreaks(
-                    slice,
-                    schema,
-                    view.state.doc.resolve(anchor.to),
-                  )
-                : withEdgeSpaces(
-                    withTrailingBreaks(
+              range.from,
+              range.to,
+              replacesParagraph
+                ? new Slice(slice.content, 0, 0)
+                : source == null
+                  ? slice
+                  : withEdgeSpaces(
                       slice,
                       source,
-                      schema,
-                      markdown == null,
-                      view.state.doc.resolve(anchor.to),
+                      view.state.doc.resolve(anchor.from),
+                      $to,
                     ),
-                    source,
-                    view.state.doc.resolve(anchor.from),
-                    view.state.doc.resolve(anchor.to),
-                  ),
             ),
             view,
           )
@@ -1106,21 +1082,25 @@ function trailingNewlines(source: string): number {
   return count
 }
 
-// A trailing newline is not a block, so the parser drops it. Copied Markdown ends with the paragraph's own newline, which is not an extra break. One remaining newline in the middle of a paragraph is a soft break. A further newline, or a newline at the end of the paragraph, closes the paragraph so the saved text can reopen.
-function withTrailingBreaks(
+// Copied Markdown ends with the paragraph's own newline, which is not an extra break.
+function sourceBreaks(slice: Slice, source: string, plain: boolean): number {
+  const last = slice.content.lastChild
+  if (last && last.type.name !== 'paragraph') return 0
+  const count = trailingNewlines(source)
+  return !plain && count > 0 ? count - 1 : count
+}
+
+// A trailing newline is not a block, so the parser drops it. One newline inside a paragraph is a soft break. A further newline, or a newline at the end of the paragraph, closes the paragraph so the saved text can reopen.
+function withInnerBreaks(
   slice: Slice,
   source: string,
   schema: Schema,
   plain: boolean,
-  $to: ResolvedPos,
 ): Slice {
-  const follows = $to.parentOffset < $to.parent.content.size
-  let count = trailingNewlines(source)
-  if (!plain && count > 0) count -= 1
+  const count = sourceBreaks(slice, source, plain)
   if (!count) return slice
   const last = slice.content.lastChild
-  if (last && last.type.name !== 'paragraph') return slice
-  if (last && follows && count === 1) {
+  if (last && count === 1) {
     const br = schema.nodes.hardbreak!.create({ isInline: true })
     return new Slice(
       slice.content.replaceChild(
@@ -1131,45 +1111,15 @@ function withTrailingBreaks(
       slice.openEnd,
     )
   }
-  const extras = follows
-    ? Array.from({ length: Math.max(0, count - 2) }, () =>
-        schema.nodes.paragraph!.create(),
-      )
-    : finalBreakBlocks(schema, count, $to)
+  const extras = Array.from({ length: Math.max(0, count - 2) }, () =>
+    schema.nodes.paragraph!.create(),
+  )
   const content = last
     ? slice.content.append(Fragment.fromArray(extras))
     : Fragment.fromArray(
         extras.length ? extras : [schema.nodes.paragraph!.create()],
       )
   return new Slice(content, last ? slice.openStart : 1, 0)
-}
-
-function withHtmlFinalBreaks(
-  slice: Slice,
-  schema: Schema,
-  $to: ResolvedPos,
-): Slice {
-  const last = slice.content.lastChild
-  if (
-    last?.type.name !== 'paragraph' ||
-    $to.parentOffset < $to.parent.content.size
-  )
-    return slice
-  let content = last.content
-  let count = 0
-  while (content.lastChild?.type.name === 'hardbreak') {
-    content = content.cut(0, content.size - 1)
-    count++
-  }
-  if (!count) return slice
-  const blanks = finalBreakBlocks(schema, count, $to)
-  return new Slice(
-    slice.content
-      .replaceChild(slice.content.childCount - 1, last.copy(content))
-      .append(Fragment.fromArray(blanks)),
-    slice.openStart,
-    blanks.length ? 0 : slice.openEnd,
-  )
 }
 
 /** Markdown drops edge spaces of a paragraph; keep those beside the caret, drop those beside a line break or on an empty line. */

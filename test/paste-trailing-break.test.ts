@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest'
+import { Selection } from '@milkdown/kit/prose/state'
 import { edit, type Session } from './edit-source'
 
 test('a formatted paste keeps a trailing line break in the middle of a paragraph', async () => {
@@ -114,3 +115,93 @@ for (const [name, route] of Object.entries(routes))
         ).toBe(`${before}${word}${(blank ?? '').repeat(breaks)}${after}`)
       }
     })
+
+const atEnd = (session: Session) =>
+  session.view.dispatch(
+    session.view.state.tr.setSelection(Selection.atEnd(session.view.state.doc)),
+  )
+const inMiddle = (session: Session) =>
+  session.view.dispatch(
+    session.view.state.tr.setSelection(
+      Selection.near(session.view.state.doc.resolve(7)),
+    ),
+  )
+// A caret in an empty paragraph, which a paste replaces.
+const empties: [string, string, (s: Session) => void, string, string][] = [
+  ['a blank note', '', atEnd, '', '\n'],
+  ['the empty last paragraph', 'Start\n\n<br />\n', atEnd, 'Start\n\n', '\n'],
+  [
+    'an empty paragraph with another after it',
+    'Start\n\n<br />\n\nNext\n',
+    inMiddle,
+    'Start\n\n',
+    '\n\nNext\n',
+  ],
+]
+for (const [name, route] of Object.entries(routes))
+  for (const [where, source, place, before, after] of empties)
+    test(`${name} ending in line breaks into ${where} keeps them only where the note ends`, async () => {
+      const keeps = !after.includes('Next')
+      for (const [breaks, ending] of [
+        [1, '\n'],
+        [1, '\r\n'],
+        [2, '\n\n'],
+      ] as const) {
+        expect(
+          await edit(source, async (session) => {
+            place(session)
+            await route(session, `${word}${ending}`)
+          }),
+          JSON.stringify(ending),
+        ).toBe(
+          `${before}${word}${keeps ? '\n\n<br />'.repeat(breaks) : ''}${after}`,
+        )
+      }
+    })
+
+test('a paste with a hard break closing a list item keeps one empty paragraph only where the note ends', async () => {
+  const html = `<ul><li>${word}<br></li></ul>`
+  expect(
+    await edit('- Start\n', async (session) => {
+      session.caret('Start')
+      await session.paste({ text: `${word}\n`, html })
+    }),
+  ).toBe(`- Start${word}\n\n  <br />\n`)
+  expect(
+    await edit('- Start\n\nNext\n', async (session) => {
+      session.caret('Start')
+      await session.paste({ text: `${word}\n`, html })
+    }),
+  ).toBe(`- Start${word}\n\nNext\n`)
+})
+
+test('a paste of only a line break at the end of the note is the same on the text and HTML routes', async () => {
+  for (const input of [{ text: '\n' }, { text: '\n', html: '<p><br></p>' }])
+    expect(
+      await edit('Start\n', async (session) => {
+        session.caret('Start')
+        await session.paste(input)
+      }),
+    ).toBe('Start\n\n<br />\n')
+})
+
+for (const [where, source, blank, saved] of [
+  ['the last paragraph', 'Start', '\n\n<br />', 'Start'],
+  ['the last item', '- Start', '\n\n<br />', '- Start'],
+  ['the last table cell', `${table} |`, '\n\n<br />', `${table} |`],
+  ['a paragraph with another after it', 'Start\n\nNext', '', 'Start'],
+] as const)
+  test(`a drop of HTML ending in a hard break onto ${where} keeps it only where the note ends`, async () => {
+    const tail = source.endsWith('Next') ? '\n\nNext\n' : '\n'
+    for (const [breaks, html] of [
+      [1, `<p>${word}<br></p>`],
+      [2, `<p>${word}<br><br></p>`],
+    ] as const)
+      expect(
+        await edit(`${source}\n`, async (session) => {
+          session.caret('Start')
+          await session.drop(html)
+        }),
+        html,
+      ).toBe(`${saved}\n\n${word}${blank.repeat(breaks)}${tail}`)
+  })

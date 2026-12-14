@@ -1,4 +1,4 @@
-import { ctxOf } from './editor-access'
+import { ctxOf, importsOf } from './editor-access'
 import { expect } from 'vitest'
 import { editorViewCtx } from '@milkdown/kit/core'
 import { TextSelection } from '@milkdown/kit/prose/state'
@@ -12,6 +12,7 @@ export interface Session {
   key(key: string, modifiers?: { shiftKey?: boolean }): boolean
   type(text: string): void
   paste(input: ClipboardInput): Promise<void>
+  drop(html: string): Promise<void>
   text(): string
 }
 
@@ -57,6 +58,30 @@ export async function edit(
     },
     async paste(input) {
       await editor.paste(input)
+    },
+    async drop(html) {
+      const event = new Event('drop', { bubbles: true, cancelable: true })
+      const data: Record<string, string> = { 'text/html': html }
+      Object.defineProperties(event, {
+        dataTransfer: {
+          value: {
+            getData: (type: string) => data[type] ?? '',
+            types: Object.keys(data),
+            files: [],
+          },
+        },
+        clientX: { value: 0 },
+        clientY: { value: 0 },
+      })
+      // jsdom has no layout, so the drop lands where the caret is.
+      view.posAtCoords = () => ({
+        pos: view.state.selection.from,
+        inside: -1,
+      })
+      view.dom.dispatchEvent(event)
+      const controller = importsOf(editor)
+      for (let tick = 0; tick < 100 && controller.pending; tick++)
+        await new Promise((resolve) => setTimeout(resolve, 0))
     },
     text: () => editor.snapshot().text,
   }
