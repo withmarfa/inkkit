@@ -60,11 +60,12 @@ export type Mark =
   | 'code'
   | 'link'
 
-/** The kind of block that holds the start of the selection. Any other block reports `paragraph`. */
+/** The kind of block that holds the start of the selection. Any other block reports `paragraph`. `literalMarkdown` is a block kept as source, which takes text but no images. */
 export type Block =
   | { type: 'paragraph' }
   | { type: 'heading'; level: number } // `level` is 1 to 6
   | { type: 'codeBlock' }
+  | { type: 'literalMarkdown' }
   | { type: 'bulletList' }
   | { type: 'orderedList' }
   | { type: 'taskList' }
@@ -539,6 +540,20 @@ export interface CommandState extends DocumentVersion {
   }
 }
 
+/** Why a paste or drop left files out: the file is `not-an-image`; the caret is in a `code-block` or a Markdown block kept as source; the editor is in `source-mode`; `textInput.paste` is `'plainText'`; or the document is `rich-text`. */
+export type OmittedFilesReason =
+  | 'not-an-image'
+  | 'code-block'
+  | 'source-mode'
+  | 'plain-text-preference'
+  | 'rich-text'
+
+/** How many files of one paste or drop were left out, and why. */
+export interface OmittedFiles {
+  reason: OmittedFilesReason
+  count: number
+}
+
 /** The host's handlers, passed to `mount`. Only `changed` is required. `F` is the formats offered. */
 export interface EditorEvents<F extends DocumentFormat = TextDocumentFormat> {
   /** The document changed. Not sent for a load, a reload or a refused edit. `snapshot` is unchecked: it may hold
@@ -546,6 +561,8 @@ export interface EditorEvents<F extends DocumentFormat = TextDocumentFormat> {
   changed(snapshot: DocumentSnapshot<F>): void
   /** Availability or the caret changed, and once after each load. */
   commandStateChanged?(state: CommandState): void
+  /** A paste or drop went in without some of its files. Called once, after the rest went in, with a count for each reason. Not called when nothing was left out or the paste was refused. */
+  filesOmitted?(omitted: OmittedFiles[]): void
   /** A primary click with Mod on a link. Without it, links don't open. In an editor that can't be
    *  edited, a plain click opens it too. */
   openLink?(href: string): void
@@ -567,6 +584,7 @@ export interface EditorEvents<F extends DocumentFormat = TextDocumentFormat> {
 export const requiredEvents = ['changed'] as const
 export const optionalEvents = [
   'commandStateChanged',
+  'filesOmitted',
   'openLink',
   'linkMenu',
   'copy',

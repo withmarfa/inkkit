@@ -1538,6 +1538,7 @@ export class InkKitEditor<F extends DocumentFormat = TextDocumentFormat> {
       adapter: options.images,
       hostTakesImageDrops,
       onError: (error) => instance.calls.report(error),
+      onOmitted: (omitted) => events.filesOmitted?.(omitted),
       commit: (apply) => instance.calls.run(apply),
       literalText: () => instance.literalSurface,
       plainText: () => instance.pastesPlainText,
@@ -1659,6 +1660,9 @@ export class InkKitEditor<F extends DocumentFormat = TextDocumentFormat> {
       refusesImages: (drop) =>
         !options.images && !(drop && hostTakesImageDrops),
       report: (error) => instance.calls.report(error),
+      omitted: (omitted) => {
+        if (omitted.length) events.filesOmitted?.(omitted)
+      },
       reveal: () => instance.revealLiteralSelection(),
     })
     instance.activation = new EditorActivation(root, {

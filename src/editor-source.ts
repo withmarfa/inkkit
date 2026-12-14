@@ -3,7 +3,8 @@ import type { Ctx } from '@milkdown/kit/ctx'
 import { TextSelection } from '@milkdown/kit/prose/state'
 import { imagesRefused } from './paste'
 import { modeSelectionMap } from './mode-selection'
-import type { EditingMode } from './editor-host-input'
+import type { EditingMode, OmittedFiles } from './editor-host-input'
+import { omittedFiles } from './omitted-files'
 import type { ClipboardInput } from './types'
 import {
   changedSource,
@@ -65,6 +66,7 @@ interface SourceRuntime {
   publish(): void
   paste(input: ClipboardInput): Promise<void>
   refusesImages(drop: boolean): boolean
+  omitted(omitted: OmittedFiles[]): void
   report(error: unknown): void
   reveal(): void
 }
@@ -239,16 +241,21 @@ export class SourceSurface {
         this.runtime.report(imagesRefused())
         return
       }
+      const omitted = omittedFiles(event.clipboardData.files, 'source-mode')
       void this.runtime
         .paste({
           text: event.clipboardData.getData('text/plain'),
           html: event.clipboardData.getData('text/html'),
           markdown: event.clipboardData.getData('text/markdown') || undefined,
         })
+        .then(() => this.runtime.omitted(omitted))
         .catch((error) => this.runtime.report(error))
     })
     this.element.addEventListener('drop', (event) => {
       const data = event.dataTransfer
+      // The browser inserts the dropped text itself.
+      if (data?.getData('text/plain') && this.runtime.writable())
+        this.runtime.omitted(omittedFiles(data.files, 'source-mode'))
       if (
         !data ||
         data.getData('text/plain') ||

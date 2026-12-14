@@ -10,6 +10,8 @@ export type {
   CaretState,
   Mark,
   Block,
+  OmittedFiles,
+  OmittedFilesReason,
   FormatCommand,
   FormatOptions,
   KeyInput,
