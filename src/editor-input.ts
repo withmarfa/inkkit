@@ -77,6 +77,35 @@ export const quoteBackspace = $prose(() =>
   }),
 )
 
+// Joining the end of one footnote definition to the start of the next would drop a footnote that its references still name, so the key leaves both as they are.
+export const footnoteJoin = $prose(() =>
+  keymap({
+    Backspace: (state) => footnoteEdge(state, 'before'),
+    Delete: (state) => footnoteEdge(state, 'after'),
+  }),
+)
+
+function footnoteEdge(state: EditorState, side: 'before' | 'after'): boolean {
+  const { $from, empty } = state.selection
+  if (!empty || $from.depth < 2) return false
+  const definition = $from.node(-1)
+  if (definition.type.name !== 'footnote_definition') return false
+  const at = $from.index(-1)
+  const [edge, offset, neighbour] =
+    side === 'before'
+      ? [0, 0, $from.node(-2).maybeChild($from.index(-2) - 1)]
+      : [
+          definition.childCount - 1,
+          $from.parent.content.size,
+          $from.node(-2).maybeChild($from.index(-2) + 1),
+        ]
+  return (
+    at === edge &&
+    $from.parentOffset === offset &&
+    neighbour?.type.name === 'footnote_definition'
+  )
+}
+
 // A tag alone on the line after a paragraph belongs to it: a split before it would start a paragraph with the tag, which Markdown reads as an HTML block. A task item keeps the ordinary split.
 export const lazyTagEnter = $prose(() =>
   keymap({

@@ -70,6 +70,7 @@ import { imageView } from './images'
 import {
   undoTypedRule,
   quoteBackspace,
+  footnoteJoin,
   calloutEnter,
   lazyTagEnter,
   taskItemEnter,
@@ -226,6 +227,7 @@ export async function createMilkdownEditor(
     .use(taskListPlugin((operation) => runtime.mutate(operation)))
     .use(undoTypedRule)
     .use(quoteBackspace)
+    .use(footnoteJoin)
     .use(lazyTagEnter)
     .use(calloutEnter)
     .use(literalEnter)

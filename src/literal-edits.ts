@@ -21,18 +21,22 @@ import { literalSource } from './literals'
 
 const isLiteral = (node: ProseNode) => node.type.name === 'literal_markdown'
 
-// A line ending at the end of a literal block is not something Markdown can hold there, so Enter starts an empty paragraph after it.
+// A line ending at the end of a literal block is not something Markdown can hold there, so Enter starts an empty paragraph after it, or before it from its first character, except before front matter.
 export const literalEnter = $prose(() =>
   keymap({
     Enter: (state, dispatch) => {
       const { $head, empty } = state.selection
-      if (
-        !empty ||
-        !isLiteral($head.parent) ||
-        $head.parentOffset !== $head.parent.content.size
+      if (!empty || !isLiteral($head.parent)) return false
+      if ($head.parentOffset === $head.parent.content.size)
+        return exitCode(state, dispatch)
+      if ($head.parentOffset !== 0) return false
+      // Front matter is only front matter at the very start of the note.
+      if ($head.before() === 0 && /^\uFEFF?---/.test($head.parent.textContent))
+        return true
+      dispatch?.(
+        state.tr.insert($head.before(), state.schema.nodes.paragraph!.create()),
       )
-        return false
-      return exitCode(state, dispatch)
+      return true
     },
   }),
 )
