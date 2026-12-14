@@ -505,6 +505,31 @@ Scroll callbacks stayed at 1 to 2 ms in both engines, at every size, before and 
 
 At 20,000 blocks, the one-character operation took 79 ms in Chromium and 411 ms in WebKit. Chromium's Shift+Arrow median rose from 227 to 244 ms. In a separate measurement on a plain contenteditable with the same paragraphs, collapsing and extending the DOM selection through the next frame took about 16 ms in Chromium at every size and 16, 37 and 157 ms in WebKit at 1,000, 5,000 and 20,000 blocks. These measurements do not isolate the cost of the DOM selection update inside InkKit. `Selection.modify` moved the end by one character in Chromium and left it in place in this WebKit. #542 stays open because selection latency still grows with document size.
 
+## Extending a selection, split between InkKit and the browser, 14 December 2026
+
+A CPU profile of Shift+Arrow after Select All at 20,000 blocks in Chromium put 21 of 28 ms per key in the drawn selection's text-piece walk. `textPieces` asked `Range.intersectsNode` about every text node it passed, and Chromium finds a child's index among its siblings for each range comparison, so each call cost as many steps as the root has blocks, even though only the blocks near the screen are walked. The walk now compares nodes by identity, finds the last text node once, and compares positions once. Per key, the painter's work fell from 21 to 2.5 ms and the whole dispatch from 28 to 6 ms. The reuse of an earlier paint (`reuse`, `hold` and the coverage record in `SelectionLayer`) is removed: it did not apply when the screen showed the end that moved or the selection began inside the first block, and drawing the blocks near the screen now costs about 2 ms, so it saved nothing measurable.
+
+Commands, from the repository root, with `INKKIT_MEASURE_RUNS=3` and `INKKIT_MEASURE_SIZES=1000,5000,20000`:
+
+```sh
+INKKIT_MEASURE=out node scripts/test-browser.mjs --config=playwright.measure.config.ts --project=chromium --project=webkit scripts/measure-browser/drawn-selection.spec.ts scripts/measure-browser/selection-baseline.spec.ts
+```
+
+Machine: Apple M4 Mac mini, macOS 27.0, Playwright Chromium and WebKit, load average about 3. Document: paragraphs of one short sentence with a heading every 50 blocks, Select All. "Before" is `main` at `91df314`. Medians in milliseconds: one character is 18 samples per cell, Shift+Arrow 9 samples (Chromium only). "InkKit call" is the time for `selectTextRange` to return, before the next frame. "Bare" is a contenteditable with the same paragraphs and none of InkKit (`selection-baseline.spec.ts`), moved with `setBaseAndExtent` or a trusted Shift+Arrow.
+
+| Blocks | Engine   | One character, before / after | InkKit call, before / after | Bare one character | Shift+Arrow, before / after | Bare Shift+Arrow |
+| -----: | -------- | ----------------------------: | --------------------------: | -----------------: | --------------------------: | ---------------: |
+|  1,000 | Chromium |                   16.5 / 16.5 |                   1.2 / 1.9 |               16.6 |                 26.3 / 25.4 |             26.1 |
+|  5,000 | Chromium |                   16.5 / 16.5 |                   4.2 / 4.7 |               15.8 |                 60.1 / 48.1 |             30.4 |
+| 20,000 | Chromium |                   56.6 / 56.7 |                 16.1 / 16.7 |               28.6 |               197.3 / 171.9 |            127.1 |
+|  1,000 | WebKit   |                       19 / 20 |                       2 / 2 |                 17 |                         n/a |              n/a |
+|  5,000 | WebKit   |                       82 / 83 |                       4 / 5 |                 63 |                         n/a |              n/a |
+| 20,000 | WebKit   |                     338 / 344 |                     16 / 16 |                319 |                         n/a |              n/a |
+
+**What this shows.** The browser's own selection update dominates. In WebKit, a bare contenteditable takes 319 of the 344 ms at 20,000 blocks, so InkKit adds about 25 ms, of which the call to `selectTextRange` is 16 ms and most of that is the browser setting its selection (`Selection.extend`, 12 of 22 ms in a Chromium profile). The one-character figures did not move, because that path already reached the painter with the screen inside the selection. Shift+Arrow in Chromium at 20,000 blocks fell by 25 ms (197 to 172), against 127 ms for the bare browser.
+
+**What is still linear in InkKit.** About 1 ms each at 20,000 blocks, in every transaction and not only a selection change: Milkdown's list order labels (`syncOrderLabel`) and the decoration pass (`src/decorations.ts`) each walk the document. They are independent of the selection and unchanged here, so #542 stays open for them; the selection-specific walk is gone.
+
 ## Source input re-measured, 4 December 2026
 
 Command: `INKKIT_MEASURE=out INKKIT_MEASURE_RUNS=5 pnpm exec playwright test --config playwright.measure.config.ts scripts/measure-browser/source-latency.spec.ts`. Machine: MacBook Pro (Apple M4 Pro), macOS 27.0, Playwright Chromium 156 and WebKit 27.2, load average 6 to 11 from other sessions. Document: 10,000 Unicode paragraphs, a key pressed at offset 20 after each action. 5 fresh-page samples per cell; the table gives the median and the range, in milliseconds from keydown through the next frame and timer. Runtime code is unchanged.
