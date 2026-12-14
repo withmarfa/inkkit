@@ -8,6 +8,8 @@ on:
     types: [opened, synchronize, reopened, ready_for_review, closed]
   # The release workflow runs these same checks on the tagged commit.
   workflow_call:
+  # A manual run packs a candidate for the Native workflow to check.
+  workflow_dispatch:
 permissions:
   contents: read
 # A new push to a pull request, or closing it, supersedes its running checks. The group never
