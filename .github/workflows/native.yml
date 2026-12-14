@@ -2,9 +2,6 @@ name: Native
 # Runs the exact packed candidate in a real WKWebView, the engine the apps embed. The release workflow calls it before
 # publishing. To run it by hand, give it the id of a CI run that uploaded `package-candidate` (a CI dispatch or a release run).
 on:
-  push:
-    branches: [367-release-webkit]
-    paths: ['.github/workflows/native.yml']
   workflow_call:
   workflow_dispatch:
     inputs:
@@ -25,18 +22,18 @@ jobs:
         with:
           node-version: '26'
       - name: Download the candidate from this run
-        if: ${{ github.event_name != 'push' && !inputs.run-id }}
+        if: ${{ !inputs.run-id }}
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: package-candidate
           path: candidate
       - name: Download the candidate from the CI run
-        if: ${{ github.event_name == 'push' || inputs.run-id }}
+        if: ${{ inputs.run-id }}
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: package-candidate
           path: candidate
-          run-id: ${{ inputs.run-id || '49186705634' }}
+          run-id: ${{ inputs.run-id }}
           github-token: ${{ github.token }}
       - name: Find the candidate archive
         run: |
