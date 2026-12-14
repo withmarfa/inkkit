@@ -456,8 +456,6 @@ export class PasteController {
       // Markdown parsed into the slice, whose edge spaces the parser drops.
       let source: string | undefined
       let fromHtml = false
-      // Text parsed as Markdown ends its last line with the Markdown terminator, which is not a pasted break; a lone line break has no line to end.
-      let terminated = false
       const plainText =
         input.plainText || this.options.literalText?.() || inCode()
       if (
@@ -696,7 +694,6 @@ export class PasteController {
           return
         }
         source = markdown ?? input.text
-        terminated = markdown == null && /[^\r\n]/.test(source)
         slice = joinable(ctx.get(parserCtx)(source).content)
       }
       // A placeholder in the document means an image was pasted where none can be stored; content that merely carries an image, such as a table kept as source, is unaffected.
@@ -746,17 +743,12 @@ export class PasteController {
           : anchor
       const $to = view.state.doc.resolve(range.to)
       if (source != null && insideText($to))
-        slice = withInnerBreaks(
-          slice,
-          source,
-          schema,
-          markdown == null && !terminated,
-        )
+        slice = withInnerBreaks(slice, source, schema, markdown == null)
       slice = withFinalBreaks(
         slice,
         $to,
         source != null && !insideText($to)
-          ? sourceBreaks(slice, source, markdown == null && !terminated)
+          ? sourceBreaks(slice, source, markdown == null)
           : 0,
       )
       if (target || (replacesParagraph && insertion.depth === 1))

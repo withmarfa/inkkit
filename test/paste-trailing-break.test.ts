@@ -7,7 +7,7 @@ test('a formatted paste keeps a trailing line break in the middle of a paragraph
   expect(
     await edit('StartEnd\n', async (session) => {
       session.caret('Start')
-      await session.paste({ text: 'abc\n\n' })
+      await session.paste({ text: 'abc\n' })
     }),
   ).toBe('Startabc\nEnd\n')
 })
@@ -16,7 +16,7 @@ test('a formatted paste keeps a blank line from two trailing breaks', async () =
   expect(
     await edit('StartEnd\n', async (session) => {
       session.caret('Start')
-      await session.paste({ text: 'abc\n\n\n' })
+      await session.paste({ text: 'abc\n\n' })
     }),
   ).toBe('Startabc\n\nEnd\n')
 })
@@ -123,24 +123,15 @@ const contexts: [string, string, string, Kind, string, string, string][] = [
     '',
   ],
 ]
-// `terminator` is the line ending that text read as Markdown spends closing its last line, which is not a pasted break.
 const routes = {
-  'a formatted text paste': {
-    terminator: 1,
-    paste: (s: Session, text: string) => s.paste({ text }),
-  },
-  'a formatted HTML paste': {
-    terminator: 0,
-    paste: (s: Session, text: string) =>
-      s.paste({
-        text,
-        html: `<p>${text.replace(/\r?\n/g, '<br>')}</p>`,
-      }),
-  },
-  'a plain-text paste': {
-    terminator: 0,
-    paste: async (s: Session, text: string) => s.editor.pasteAsPlainText(text),
-  },
+  'a formatted text paste': (s: Session, text: string) => s.paste({ text }),
+  'a formatted HTML paste': (s: Session, text: string) =>
+    s.paste({
+      text,
+      html: `<p>${text.replace(/\r?\n/g, '<br>')}</p>`,
+    }),
+  'a plain-text paste': async (s: Session, text: string) =>
+    s.editor.pasteAsPlainText(text),
 }
 
 const endings = [
@@ -149,11 +140,10 @@ const endings = [
   [2, '\n\n'],
 ] as const
 
-for (const [name, { terminator, paste: route }] of Object.entries(routes))
+for (const [name, route] of Object.entries(routes))
   for (const [where, before, after, kind, blank, source, lead] of contexts)
     test(`${name} ending in line breaks at the end of ${where} is settled by what follows`, async () => {
-      for (const [all, ending] of endings) {
-        const breaks = all - terminator
+      for (const [breaks, ending] of endings) {
         const text = `${word}${ending}`
         const label = JSON.stringify(ending)
         if (kind === 'end')
@@ -211,12 +201,11 @@ const empties: [string, string, (s: Session) => void, string, string][] = [
     '\n\nNext\n',
   ],
 ]
-for (const [name, { terminator, paste: route }] of Object.entries(routes))
+for (const [name, route] of Object.entries(routes))
   for (const [where, source, place, before, after] of empties)
     test(`${name} ending in line breaks into ${where} is settled by what follows`, async () => {
       const keeps = !after.includes('Next')
-      for (const [all, ending] of endings) {
-        const breaks = all - terminator
+      for (const [breaks, ending] of endings) {
         expect(
           await edit(source, async (session) => {
             place(session)
@@ -311,24 +300,3 @@ for (const [where, source, blank, saved, kind] of [
       ).toBe(saved_)
     }
   })
-
-test('text read as Markdown spends its final line ending as the terminator, as the explicit Markdown route does', async () => {
-  const text = 'def f():\r\n\treturn "雪"\r\n'
-  for (const [source, tail] of [
-    ['', '\n'],
-    ['Start\n', '\n'],
-    ['Start\n\nNext\n', '\n\nNext\n'],
-  ] as const)
-    for (const input of [{ text }, { text, markdown: text }])
-      expect(
-        await edit(source, async (session) => {
-          if (source) session.caret('Start')
-          await session.paste(input)
-        }),
-        JSON.stringify([source, input]),
-      ).toBe(
-        source
-          ? `Startdef f():\nreturn "雪"${tail}`
-          : `def f():\nreturn "雪"${tail}`,
-      )
-})
