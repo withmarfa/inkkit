@@ -5,16 +5,21 @@ test('tab-indented code remains text while rectangular TSV becomes a table', asy
   openFixture,
 }) => {
   await openFixture()
-  for (const text of [
-    'def f():\n\treturn 1',
-    'def f():\r\n\treturn "雪"\r\n',
-    Array.from({ length: 101 }, (_, index) => `\tline ${index}`).join('\n'),
+  // [pasted text, extra end-of-note break the paste rule adds to { text } only]
+  for (const [text, finalBreak] of [
+    ['def f():\n\treturn 1', ''],
+    ['def f():\r\n\treturn "雪"\r\n', '\n<br />\n'],
+    [
+      Array.from({ length: 101 }, (_, index) => `\tline ${index}`).join('\n'),
+      '',
+    ],
   ]) {
     await page.evaluate(() => window.inkkitPlayground.replaceDocument('', 'md'))
     await operation(page, 'paste', { input: { text, markdown: text } })
-    const expected = (await observe(page)).snapshot!.text
+    const markdownSaved = (await observe(page)).snapshot!.text
     await page.evaluate(() => window.inkkitPlayground.replaceDocument('', 'md'))
     await operation(page, 'paste', { input: { text } })
+    const expected = markdownSaved + finalBreak
     expect((await observe(page)).snapshot!.text).toBe(expected)
     await expect(page.locator('.ProseMirror table')).toHaveCount(0)
     await page.evaluate(
