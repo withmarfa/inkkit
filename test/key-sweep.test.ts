@@ -31,6 +31,8 @@ interface Shape {
 
 const crlf = (text: string) => text.replaceAll('\n', '\r\n')
 
+const tomlRefused = /^at \d+: (Enter|Delete|Backspace): /
+
 const alone: Shape[] = [
   {
     name: 'front matter properties above a heading',
@@ -40,6 +42,24 @@ const alone: Shape[] = [
   {
     name: 'front matter as source',
     markdown: '---\ntitle: x\n---\nText\n',
+  },
+  {
+    name: 'TOML front matter above a blank line',
+    markdown: '+++\ntitle = "x"\n+++\n\nText\n',
+  },
+  {
+    name: 'TOML front matter with text on the next line',
+    markdown: '+++\ntitle = "x"\n+++\nText\n',
+    known: { issue: 646, refused: tomlRefused },
+  },
+  {
+    name: 'TOML front matter after a byte order mark with text on the next line',
+    markdown: '\uFEFF+++\ntitle = "x"\n+++\nText\n',
+    known: { issue: 646, refused: tomlRefused },
+  },
+  {
+    name: 'footnote definitions as list items',
+    markdown: '- [^1]: one\n- [^2]: two\n',
   },
   {
     name: 'callout with two paragraphs and a list',
@@ -84,6 +104,7 @@ const kinds: Record<string, string> = {
   table: '| A | B |\n| - | - |\n| 1 | 2 |\n',
   heading: '## Head\n\nText\n',
   literal: '<div>raw</div>\n',
+  footnotes: 'One[^1] two[^2]\n\n[^1]: one\n\n[^2]: two\n',
 }
 
 const indent = (text: string, by: string) =>
@@ -110,11 +131,17 @@ const hosts: Record<string, (inner: string) => string> = {
 const nestedIn = (host: string, names: string[]): Shape => ({
   name: `${names.join(' and ')} in a ${host}`,
   markdown: hosts[host]!(names.map((n) => kinds[n]!).join('\n')),
+  ...(host === 'tight list' &&
+    names.includes('heading') && {
+      known: { issue: 641, refused: /^at \d+: Enter: / },
+    }),
 })
 
 const nested: Shape[] = Object.keys(hosts).flatMap((host) => [
   nestedIn(host, ['callout', 'quote', 'code']),
-  nestedIn(host, ['table', 'heading', 'literal']),
+  ...['table', 'heading', 'literal', 'footnotes'].map((kind) =>
+    nestedIn(host, [kind]),
+  ),
 ])
 
 const unicode = (text: string) =>
@@ -274,13 +301,18 @@ test('Enter at the start of a preserved block adds an empty paragraph before it'
   ).toEqual({ handled: true, text: 'Hi\n\n<br />\n\n<div>raw</div>\n' })
 })
 
-test('Enter at the start of front matter changes nothing', async () => {
-  const markdown = '---\ntitle: x\n---\nText\n'
-  expect(await pressAt(markdown, startOf('---'), { key: 'Enter' })).toEqual({
-    handled: true,
-    text: markdown,
-  })
-})
+test.each([
+  ['YAML', '---\ntitle: x\n---\nText\n', '---'],
+  ['TOML', '+++\ntitle = "x"\n+++\n\nText\n', '+++'],
+])(
+  'Enter at the start of %s front matter changes nothing',
+  async (_name, markdown, fence) => {
+    expect(await pressAt(markdown, startOf(fence), { key: 'Enter' })).toEqual({
+      handled: true,
+      text: markdown,
+    })
+  },
+)
 
 test.each([
   [

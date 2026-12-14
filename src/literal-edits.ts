@@ -31,7 +31,10 @@ export const literalEnter = $prose(() =>
         return exitCode(state, dispatch)
       if ($head.parentOffset !== 0) return false
       // Front matter is only front matter at the very start of the note.
-      if ($head.before() === 0 && /^\uFEFF?---/.test($head.parent.textContent))
+      if (
+        $head.before() === 0 &&
+        /^\uFEFF?(?:---|\+\+\+)/.test($head.parent.textContent)
+      )
         return true
       dispatch?.(
         state.tr.insert($head.before(), state.schema.nodes.paragraph!.create()),

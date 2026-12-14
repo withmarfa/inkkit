@@ -77,34 +77,58 @@ export const quoteBackspace = $prose(() =>
   }),
 )
 
-// Joining the end of one footnote definition to the start of the next would drop a footnote that its references still name, so the key leaves both as they are.
+// A join that moves a footnote definition's only paragraph, or a block holding a definition, would drop a footnote that its references still name, so the key leaves both sides as they are.
 export const footnoteJoin = $prose(() =>
   keymap({
-    Backspace: (state) => footnoteEdge(state, 'before'),
-    Delete: (state) => footnoteEdge(state, 'after'),
+    Backspace: (state) => footnoteEdge(state, -1),
+    Delete: (state) => footnoteEdge(state, 1),
   }),
 )
 
-function footnoteEdge(state: EditorState, side: 'before' | 'after'): boolean {
+const isDefinition = (node: ProseNode) =>
+  node.type.name === 'footnote_definition'
+
+function footnoteEdge(state: EditorState, direction: -1 | 1): boolean {
   const { $from, empty } = state.selection
-  if (!empty || $from.depth < 2) return false
-  const definition = $from.node(-1)
-  if (definition.type.name !== 'footnote_definition') return false
-  const at = $from.index(-1)
-  const [edge, offset, neighbour] =
-    side === 'before'
-      ? [0, 0, $from.node(-2).maybeChild($from.index(-2) - 1)]
-      : [
-          definition.childCount - 1,
-          $from.parent.content.size,
-          $from.node(-2).maybeChild($from.index(-2) + 1),
-        ]
-  return (
-    at === edge &&
-    $from.parentOffset === offset &&
-    neighbour?.type.name === 'footnote_definition'
+  if (!empty || !$from.parent.isTextblock) return false
+  if ($from.parentOffset !== (direction < 0 ? 0 : $from.parent.content.size))
+    return false
+  const other = Selection.findFrom(
+    state.doc.resolve(direction < 0 ? $from.before() : $from.after()),
+    direction,
+    true,
   )
+  if (!other) return false
+  const moving = direction < 0 ? $from : other.$from
+  const shared = $from.sharedDepth(other.from)
+  if (moving.depth <= shared) return false
+  const block = moving.node(shared + 1)
+  if (isDefinition(block)) return block.childCount === 1
+  let held = false
+  block.descendants((node) => {
+    held ||= isDefinition(node)
+    return !held
+  })
+  return held
 }
+
+// A table cannot take the text of the item after it, and the list handlers do not apply, so Backspace at that item's start does nothing.
+export const tableItemBackspace = $prose(() =>
+  keymap({
+    Backspace: (state) => {
+      const { $from, empty } = state.selection
+      if (!empty || $from.parentOffset > 0 || $from.depth < 2) return false
+      const item = $from.node(-1)
+      const index = $from.index(-2)
+      return (
+        isItem(item) &&
+        $from.index(-1) === 0 &&
+        index > 0 &&
+        $from.node(-2).child(index - 1).lastChild?.type.name === 'table'
+      )
+    },
+  }),
+)
 
 // A tag alone on the line after a paragraph belongs to it: a split before it would start a paragraph with the tag, which Markdown reads as an HTML block. A task item keeps the ordinary split.
 export const lazyTagEnter = $prose(() =>

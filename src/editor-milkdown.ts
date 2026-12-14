@@ -71,6 +71,7 @@ import {
   undoTypedRule,
   quoteBackspace,
   footnoteJoin,
+  tableItemBackspace,
   calloutEnter,
   lazyTagEnter,
   taskItemEnter,
@@ -228,6 +229,7 @@ export async function createMilkdownEditor(
     .use(undoTypedRule)
     .use(quoteBackspace)
     .use(footnoteJoin)
+    .use(tableItemBackspace)
     .use(lazyTagEnter)
     .use(calloutEnter)
     .use(literalEnter)
