@@ -62,6 +62,18 @@ const alone: Shape[] = [
     markdown: '- [^1]: one\n- [^2]: two\n',
   },
   {
+    name: 'a table in an item followed by an item, with a blank line',
+    markdown: '- A\n\n  | A | B |\n  | - | - |\n  | 1 | 2 |\n- B\n',
+  },
+  {
+    name: 'a footnote definition under an item after a loose item',
+    markdown: '- prev\n\n- hello\n\n  [^1]: note\n',
+  },
+  {
+    name: 'a two-paragraph footnote definition in an item',
+    markdown: '- prev\n- [^1]: one\n\n      two\n',
+  },
+  {
     name: 'callout with two paragraphs and a list',
     markdown:
       '> [!NOTE] Titlé\n> Body\n>\n> Second\n>\n> - a\n> - b\n\nAfter\n',
@@ -327,4 +339,72 @@ test.each([
     handled: true,
     text: markdown,
   })
+})
+
+// Each key here saves on main, so the guards for footnotes and tables must leave it alone.
+test.each([
+  [
+    'Backspace at the start of an item after an item with a table and a blank line',
+    '- A\n\n  | A | B |\n  | - | - |\n  | 1 | 2 |\n- B\n',
+    startOf('B'),
+    { key: 'Backspace' },
+    '- A\n\n  | A | B |\n  | - | - |\n  | 1 | 2 |\n\n  B\n',
+  ],
+  [
+    'Backspace at the start of an item in a loose list after a table',
+    '- A\n\n  | A | B |\n  | - | - |\n  | 1 | 2 |\n\n- B\n',
+    startOf('B'),
+    { key: 'Backspace' },
+    '- A\n\n  | A | B |\n  | - | - |\n  | 1 | 2 |\n\n  B\n',
+  ],
+  [
+    'Backspace at the start of an item that holds a footnote definition',
+    '- prev\n\n- hello\n\n  [^1]: note\n',
+    startOf('hello'),
+    { key: 'Backspace' },
+    '- prevhello\n  [^1]: note\n',
+  ],
+  [
+    'Delete at the end of the item before one that holds a footnote definition',
+    '- prev\n\n- hello\n\n  [^1]: note\n',
+    endOf('prev'),
+    { key: 'Delete' },
+    '- prevhello\n  [^1]: note\n',
+  ],
+  [
+    'Backspace at the start of a two-paragraph definition in an item',
+    '- prev\n- [^1]: one\n\n      two\n',
+    startOf('one'),
+    { key: 'Backspace' },
+    '- prev\n- one\n\n  [^1]: two\n',
+  ],
+])(
+  '%s saves as it does without the guards',
+  async (_n, md, find, input, text) => {
+    expect(await pressAt(md, find, input)).toEqual({ handled: true, text })
+  },
+)
+
+// Each of these would take a footnote's label with it, or text into a table cell, so the key does nothing.
+test.each([
+  [
+    'Backspace at the start of an only-paragraph definition',
+    'Before\n\n[^1]: only\n',
+    startOf('only'),
+    'Backspace',
+  ],
+  [
+    'Delete at the end of the paragraph before an only-paragraph definition',
+    'Before[^1]\n\n[^1]: only\n',
+    endOf('Before'),
+    'Delete',
+  ],
+  [
+    'Backspace at the start of the item after an item that ends in a table',
+    '- A\n  | A | B |\n  | - | - |\n  | 1 | 2 |\n- B\n',
+    startOf('B'),
+    'Backspace',
+  ],
+])('%s changes nothing', async (_n, md, find, key) => {
+  expect(await pressAt(md, find, { key })).toEqual({ handled: true, text: md })
 })
