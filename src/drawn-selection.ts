@@ -168,11 +168,12 @@ function clipTo(
   { first, end }: { first: number; end: number },
 ): Range | undefined {
   if (first >= end) return undefined
+  const before = range.comparePoint(root, first)
+  const after = range.comparePoint(root, end)
+  if (before > 0 || after < 0) return undefined
   const clipped = range.cloneRange()
-  if (range.comparePoint(root, first) > 0) return undefined
-  if (range.comparePoint(root, end) < 0) return undefined
-  if (range.comparePoint(root, first) === 0) clipped.setStart(root, first)
-  if (range.comparePoint(root, end) === 0) clipped.setEnd(root, end)
+  if (before === 0) clipped.setStart(root, first)
+  if (after === 0) clipped.setEnd(root, end)
   return clipped
 }
 
