@@ -37,6 +37,8 @@ The pinned `prosemirror-view@1.42.6` patch in `patches/` cancels deferred focus 
 
 The pinned `prosemirror-drop-indicator@0.1.4` patch resets the last pointer coordinates when a drag leaves or ends, so a later drag at the same point shows the indicator again, and cancels the pending hide timer on destruction. Keep its source and distributed JavaScript aligned when updating the dependency. `test/browser/drop-indicator-lifecycle.spec.ts` checks reentry, visibility, contrast and the color token; `test/drop-indicator.test.ts` checks timer cancellation.
 
+The pinned `micromark-util-edit-map@1.0.0` patch stops `EditMap.consume` copying the events before its first edit, which made a note of thousands of block quotes or callouts parse in more than linear time (micromark/micromark#246, with the change itself in #249). It edits both `index.js` and `dev/index.js`. `test/preservation-long.test.ts` checks the saved bytes of a note of block quotes and callouts; the load times are in `docs/maintainers/performance.md`. Drop the patch when a micromark release carries the fix.
+
 The trade-off: a security fix in a bundled package reaches hosts only through an InkKit release, and a host's dependency audit does not see bundled packages. Dependabot alerts are on for this repository and read `pnpm-lock.yaml`, so they cover the bundled packages. When an alert affects a bundled package, update it in a pull request and release.
 
 ## Bounded verification
@@ -132,6 +134,7 @@ A change to prose, or a release pull request that changes only the version and i
 - **`check`** always runs the lane rules' tests. In the `editor` lane it also runs formatting, the other script tests, typecheck, the package build, the packed-consumer test and the built-playground check. The packed consumer opens its pages in Chromium on pull requests and in Chromium and WebKit on a release. On a release it also uploads the packed `package-candidate` archive that the publish job releases.
 - **`unit`** runs Vitest in three shards. `test/shard-sequencer.ts` deals test files out in name order, so the slow `preservation-*` suites land in different jobs.
 - **`browser-chromium` and `browser-webkit`** run the whole browser suite in three shards each, against the built fixture, on every pull request in the `browser` lane. WebKit runs on GitHub-hosted macOS, because the host apps ship on WebKit. Playwright's WebKit on Ubuntu was tried and failed five specs in one shard on double-click, layout and timing, so it is not a stand-in. A job's shard name is `browser-<engine> (N/3)`, and it uploads its Playwright report and traces for seven days only when it fails.
+- **`native`** is not part of CI. The release workflow calls `native.yml` after CI to run the packed candidate in a real `WKWebView`; see [releasing](releasing.md#what-the-release-workflow-checks). For a pull request, run the native runner yourself as the table above says.
 
 **The required check.** The `CI result` job depends on every other job. It passes when each one succeeded or was skipped, and fails when one failed, was cancelled or never got a classification, so a skipped lane never leaves a required check pending. The `main` ruleset requires `CI result` alone, with branches up to date; add a new job to its `needs` list when you add a lane.
 

@@ -115,6 +115,7 @@ test('drawn selection after select all', async ({ page, browserName }) => {
             requestAnimationFrame(() => setTimeout(resolve)),
           )
         const times: number[] = []
+        const calls: number[] = []
         for (let step = 0; step < 6; step++) {
           const start = performance.now()
           await api.operation('selectTextRange', {
@@ -125,13 +126,16 @@ test('drawn selection after select all', async ({ page, browserName }) => {
             },
             options: { focus: false },
           })
+          calls.push(performance.now() - start)
           await frame()
           times.push(performance.now() - start)
         }
-        return times
+        return { times, calls }
       })
-      for (const time of shrunk)
+      for (const time of shrunk.times)
         (samples[`${key} one character`] ??= []).push(time)
+      for (const time of shrunk.calls)
+        (samples[`${key} one character, InkKit call`] ??= []).push(time)
       if (browserName === 'chromium') {
         await page.keyboard.press('ControlOrMeta+A')
         for (let press = 0; press < 3; press++)

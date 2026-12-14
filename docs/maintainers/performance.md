@@ -52,7 +52,30 @@ The first was InkKit's. Each callout counted the lines before its body with `sou
 | 1,600    | 389 ms   | 436 ms   | 380 ms   | 373 ms   |
 | 4,000    | 1,311 ms | 1,257 ms | 1,273 ms | 1,424 ms |
 
-The second is micromark 4.0.3's, which parses many block quotes in more than linear time without InkKit: `micromark('> Body\n\n'.repeat(n))` takes 11, 63, 396 and 7,127 ms for 400, 1,600, 4,000 and 16,000 quotes, and 6, 23, 50 and 199 ms for the same number of list items (fastest of three, Node.js 26.13.1). A note of 4,000 plain block quotes loads in 1,168 ms in InkKit, so callouts now cost about 1.2 times a block quote. withmarfa/inkkit#598 holds that finding and the options. The measurements ran while other builds shared the machine, so figures within about 15% of each other do not differ.
+The second is micromark 4.0.3's, which parses many block quotes in more than linear time without InkKit: `micromark('> Body\n\n'.repeat(n))` takes 11, 63, 396 and 7,127 ms for 400, 1,600, 4,000 and 16,000 quotes, and 6, 23, 50 and 199 ms for the same number of list items (fastest of three, Node.js 26.13.1). A note of 4,000 plain block quotes loads in 1,168 ms in InkKit, so callouts now cost about 1.2 times a block quote. The next section records the patch that removed it. The measurements ran while other builds shared the machine, so figures within about 15% of each other do not differ.
+
+## Many block quotes and callouts, 14 December 2026
+
+micromark 4.0.3 parsed many block quotes in more than linear time, because `EditMap.consume` in micromark-util-edit-map 1.0.0 copied every event before the first edit each time a container closed. The pinned `micromark-util-edit-map@1.0.0` patch removes that copy; the same change is micromark/micromark#249, which is still open. Equivalence: before the change, `consume` truncated `events` to the first edit's position, copied that prefix, emptied the list and pushed the prefix back first; the patch leaves the prefix in place and appends the same slices in the same order.
+
+`loadDocument` on one note of `> [!note] Title` plus `> Body line` repeated, or of `> Body` repeated, each followed by a blank line. Fastest of two loads of texts that differ in their last line, cross-check off, jsdom, Apple M4 Mac mini, Node.js 26.14.0, Vitest 5.0.3, `main` at `91df314`; every load saved as loaded. "Before" is without the patch.
+
+| Block quotes | Before   | After    | Callouts | Before    | After    |
+| ------------ | -------- | -------- | -------- | --------- | -------- |
+| 1,000        | 89 ms    | 78 ms    | 1,000    | 212 ms    | 175 ms   |
+| 4,000        | 710 ms   | 312 ms   | 4,000    | 1,399 ms  | 684 ms   |
+| 16,000       | 9,264 ms | 1,384 ms | 16,000   | 15,488 ms | 3,204 ms |
+
+Four times the callouts now takes 3.9 times as long, and 16,000 load in 3.2 s. `micromark(text)` alone, fastest of three:
+
+| Count  | Quotes before | Quotes after | Callouts before | Callouts after |
+| ------ | ------------- | ------------ | --------------- | -------------- |
+| 400    | 17 ms         | 9 ms         | 19 ms           | 14 ms          |
+| 1,600  | 69 ms         | 26 ms        | 134 ms          | 45 ms          |
+| 4,000  | 362 ms        | 71 ms        | 766 ms          | 104 ms         |
+| 16,000 | 6,526 ms      | 265 ms       | 11,362 ms       | 423 ms         |
+
+"Before" is micromark at its 4.0.3 release commit with its `development` entry; "after" is the patched production entry InkKit bundles. Drop the patch when micromark ships the fix (micromark/micromark#246).
 
 ## Unclosed HTML comment openers, 4 December 2026
 
@@ -482,6 +505,31 @@ Scroll callbacks stayed at 1 to 2 ms in both engines, at every size, before and 
 
 At 20,000 blocks, the one-character operation took 79 ms in Chromium and 411 ms in WebKit. Chromium's Shift+Arrow median rose from 227 to 244 ms. In a separate measurement on a plain contenteditable with the same paragraphs, collapsing and extending the DOM selection through the next frame took about 16 ms in Chromium at every size and 16, 37 and 157 ms in WebKit at 1,000, 5,000 and 20,000 blocks. These measurements do not isolate the cost of the DOM selection update inside InkKit. `Selection.modify` moved the end by one character in Chromium and left it in place in this WebKit. #542 stays open because selection latency still grows with document size.
 
+## Extending a selection, split between InkKit and the browser, 14 December 2026
+
+A CPU profile of Shift+Arrow after Select All at 20,000 blocks in Chromium put 21 of 28 ms per key in the drawn selection's text-piece walk. `textPieces` asked `Range.intersectsNode` about every text node it passed, and Chromium finds a child's index among its siblings for each range comparison, so each call cost as many steps as the root has blocks, even though only the blocks near the screen are walked. The walk now compares nodes by identity, finds the last text node once, and compares positions once. Per key, the painter's work fell from 21 to 2.5 ms and the whole dispatch from 28 to 6 ms. The reuse of an earlier paint (`reuse`, `hold` and the coverage record in `SelectionLayer`) is removed: it did not apply when the screen showed the end that moved or the selection began inside the first block, and drawing the blocks near the screen now costs about 2 ms, so it saved nothing measurable.
+
+Commands, from the repository root, with `INKKIT_MEASURE_RUNS=3` and `INKKIT_MEASURE_SIZES=1000,5000,20000`:
+
+```sh
+INKKIT_MEASURE=out node scripts/test-browser.mjs --config=playwright.measure.config.ts --project=chromium --project=webkit scripts/measure-browser/drawn-selection.spec.ts scripts/measure-browser/selection-baseline.spec.ts
+```
+
+Machine: Apple M4 Mac mini, macOS 27.0, Playwright Chromium and WebKit, load average about 3. Document: paragraphs of one short sentence with a heading every 50 blocks, Select All. "Before" is `main` at `91df314`. Medians in milliseconds: one character is 18 samples per cell, Shift+Arrow 9 samples (Chromium only). "InkKit call" is the time for `selectTextRange` to return, before the next frame. "Bare" is a contenteditable with the same paragraphs and none of InkKit (`selection-baseline.spec.ts`), moved with `setBaseAndExtent` or a trusted Shift+Arrow.
+
+| Blocks | Engine   | One character, before / after | InkKit call, before / after | Bare one character | Shift+Arrow, before / after | Bare Shift+Arrow |
+| -----: | -------- | ----------------------------: | --------------------------: | -----------------: | --------------------------: | ---------------: |
+|  1,000 | Chromium |                   16.5 / 16.5 |                   1.2 / 1.9 |               16.6 |                 26.3 / 25.4 |             26.1 |
+|  5,000 | Chromium |                   16.5 / 16.5 |                   4.2 / 4.7 |               15.8 |                 60.1 / 48.1 |             30.4 |
+| 20,000 | Chromium |                   56.6 / 56.7 |                 16.1 / 16.7 |               28.6 |               197.3 / 171.9 |            127.1 |
+|  1,000 | WebKit   |                       19 / 20 |                       2 / 2 |                 17 |                         n/a |              n/a |
+|  5,000 | WebKit   |                       82 / 83 |                       4 / 5 |                 63 |                         n/a |              n/a |
+| 20,000 | WebKit   |                     338 / 344 |                     16 / 16 |                319 |                         n/a |              n/a |
+
+**What this shows.** The browser's own selection update dominates. In WebKit, a bare contenteditable takes 319 of the 344 ms at 20,000 blocks, so InkKit adds about 25 ms, of which the call to `selectTextRange` is 16 ms and most of that is the browser setting its selection (`Selection.extend`, 12 of 22 ms in a Chromium profile). The one-character figures did not move, because that path already reached the painter with the screen inside the selection. Shift+Arrow in Chromium at 20,000 blocks fell by 25 ms (197 to 172), against 127 ms for the bare browser.
+
+**What is still linear in InkKit.** About 1 ms each at 20,000 blocks, in every transaction and not only a selection change: Milkdown's list order labels (`syncOrderLabel`) and the decoration pass (`src/decorations.ts`) each walk the document. They are independent of the selection and unchanged here, so #542 stays open for them; the selection-specific walk is gone.
+
 ## Source input re-measured, 4 December 2026
 
 Command: `INKKIT_MEASURE=out INKKIT_MEASURE_RUNS=5 pnpm exec playwright test --config playwright.measure.config.ts scripts/measure-browser/source-latency.spec.ts`. Machine: MacBook Pro (Apple M4 Pro), macOS 27.0, Playwright Chromium 156 and WebKit 27.2, load average 6 to 11 from other sessions. Document: 10,000 Unicode paragraphs, a key pressed at offset 20 after each action. 5 fresh-page samples per cell; the table gives the median and the range, in milliseconds from keydown through the next frame and timer. Runtime code is unchanged.
@@ -493,6 +541,19 @@ Command: `INKKIT_MEASURE=out INKKIT_MEASURE_RUNS=5 pnpm exec playwright test --c
 | Redo   | 14.5 (14.1 to 30.1) |     29 (28 to 31) |                                           38 |                      60.5 |
 | Paste  | 18.2 (14.9 to 32.6) |     29 (29 to 29) |                                           41 |                      62.5 |
 
-**What this can and cannot show.** Playwright WebKit here is a WebKit build driven by Playwright on macOS; CI runs the Linux build. Neither is the system WKWebView that an app embeds, which has its own process model, display link and AppKit key delivery, and which measured about twice as slow on the same document in the recorded native runs. These figures show that the source textarea path has not regressed and that the browser-side cost of a keystroke is under 35 ms. They cannot show the native figure, so the native criterion in #206 stays unmet and the issue stays open. Only the native runner can settle it, and it opens a window on the screen.
+**What this can and cannot show.** Playwright WebKit here is a WebKit build driven by Playwright on macOS; CI runs the Linux build. Neither is the system WKWebView that an app embeds, which has its own process model, display link and AppKit key delivery, and which measured about twice as slow on the same document in the recorded native runs. These figures show that the source textarea path has not regressed and that the browser-side cost of a keystroke is under 35 ms. They cannot show the native figure; [the native measurement below](#native-source-input-against-a-plain-textarea-14-december-2026) does.
 
 The recorded and new Playwright WebKit figures differ by about 10 ms on different days and machine loads, so the gap is not a runtime change. No runtime change was made: the earlier experiments listed above are not repeated, and nothing measured here points to a cost left to remove in the textarea path.
+
+## Native source input against a plain textarea, 14 December 2026
+
+Command: `INKKIT_MEASURE_RUNS=5 INKKIT_MEASURE_ROUNDS=6 node scripts/interop/verify-long-source.mjs ARCHIVE BUNDLE OUTPUT HOST`, with the archive packed from `main` at `5ef45bf` (0.8.9) and a consumer and host built as in the [native runner guide](../../scripts/interop/README.md). Machine: Apple M4 Mac mini, macOS 27.0, system WKWebView, load average 3 to 5 from other sessions. Document: 10,000 Unicode paragraphs with CRLF endings, a trusted AppKit key at offset 20. Each round runs every phase for the editor and for a bare textarea control in the same host, and alternates which goes first. The control is a page with one textarea of the same value and box, and none of InkKit's code or listeners. For undo and redo it uses the browser's own undo, and for paste it inserts the same 500 paragraphs with `setRangeText()`. Six rounds of five keys give 30 samples per cell. The table gives medians and ranges in milliseconds from keydown through the next frame and timer.
+
+| Phase |        InkKit | Plain textarea |
+| ----- | ------------: | -------------: |
+| Entry | 63 (42 to 71) |  56 (40 to 61) |
+| Undo  | 57 (47 to 65) |  54 (37 to 60) |
+| Redo  | 58 (40 to 64) |  53 (30 to 60) |
+| Paste | 56 (34 to 67) |  61 (44 to 69) |
+
+Exact typed bytes, trusted input and focus passed in every run. A bare textarea in the system WKWebView misses 35 ms by 20 ms or more on this document, and InkKit is within 0 to 7 ms of it, which is the 1 to 5 ms that its input handler costs plus run-to-run noise. The remaining cost is WebKit's own insertion and layout work for a large textarea, so no source mode built on a textarea can reach 35 ms in a native WKWebView. Playwright WebKit meets the target (see above), and the criterion in #206 is met there. Runtime code is unchanged.
