@@ -32,6 +32,7 @@ import {
   editorOptions,
   type CommandState,
   type EditorEvents,
+  type OmittedFiles,
   hostEvents,
   documentInput,
   textRange,
@@ -183,6 +184,7 @@ import {
   refuseFoldedEdit,
 } from './heading-fold'
 import { assertHiddenCommentsKept } from './hidden-comments'
+import { omittedImages } from './omitted-files'
 import { PasteController, imagesRefused } from './paste'
 import { refusedInput } from './refused-input'
 import { EditorFindSession } from './find-session'
@@ -1264,6 +1266,7 @@ export class InkKitEditor<F extends DocumentFormat = TextDocumentFormat> {
     if (this.pastesPlainText) {
       if (input.text) {
         this.unrecorded(() => this.pasteAsPlainText(input.text))
+        this.reportOmitted(omittedImages(input.images, 'plain-text-preference'))
         return
       }
       if (!input.images?.length) return
@@ -1274,9 +1277,30 @@ export class InkKitEditor<F extends DocumentFormat = TextDocumentFormat> {
       if (!text && input.images?.length && !this.options.images)
         throw imagesRefused()
       this.unrecorded(() => this.pasteAsPlainText(text))
+      this.reportOmitted(omittedImages(input.images, 'source-mode'))
       return
     }
     await this.pasteController.paste(input)
+  }
+
+  private reportOmitted(
+    omitted: OmittedFiles[],
+    from = this.session.capture(),
+  ): void {
+    const now = this.session.capture()
+    if (
+      omitted.length &&
+      !this.destroyed &&
+      now.documentId === from.documentId &&
+      now.generation === from.generation
+    )
+      this.events.filesOmitted?.(omitted)
+  }
+
+  /** Reports later, unless the editor is destroyed or another document has loaded since this call. */
+  private omittedLater(): (omitted: OmittedFiles[]) => void {
+    const from = this.session.capture()
+    return (omitted) => this.reportOmitted(omitted, from)
   }
 
   private get pastesPlainText(): boolean {
@@ -1536,8 +1560,9 @@ export class InkKitEditor<F extends DocumentFormat = TextDocumentFormat> {
       ctx: () => instance.editor.ctx,
       context: () => instance.context(),
       adapter: options.images,
-      hostTakesImageDrops,
+      hostTakesImageDrops: hostTakesImageDrops && !options.images,
       onError: (error) => instance.calls.report(error),
+      onOmitted: (omitted) => events.filesOmitted?.(omitted),
       commit: (apply) => instance.calls.run(apply),
       literalText: () => instance.literalSurface,
       plainText: () => instance.pastesPlainText,
@@ -1659,6 +1684,8 @@ export class InkKitEditor<F extends DocumentFormat = TextDocumentFormat> {
       refusesImages: (drop) =>
         !options.images && !(drop && hostTakesImageDrops),
       report: (error) => instance.calls.report(error),
+      omittedLater: () => instance.omittedLater(),
+      hostTakesImageDrops: () => hostTakesImageDrops && !options.images,
       reveal: () => instance.revealLiteralSelection(),
     })
     instance.activation = new EditorActivation(root, {

@@ -3,7 +3,8 @@ import type { Ctx } from '@milkdown/kit/ctx'
 import { TextSelection } from '@milkdown/kit/prose/state'
 import { imagesRefused } from './paste'
 import { modeSelectionMap } from './mode-selection'
-import type { EditingMode } from './editor-host-input'
+import type { EditingMode, OmittedFiles } from './editor-host-input'
+import { omittedFiles } from './omitted-files'
 import type { ClipboardInput } from './types'
 import {
   changedSource,
@@ -65,6 +66,8 @@ interface SourceRuntime {
   publish(): void
   paste(input: ClipboardInput): Promise<void>
   refusesImages(drop: boolean): boolean
+  omittedLater(): (omitted: OmittedFiles[]) => void
+  hostTakesImageDrops(): boolean
   report(error: unknown): void
   reveal(): void
 }
@@ -239,25 +242,40 @@ export class SourceSurface {
         this.runtime.report(imagesRefused())
         return
       }
+      const omitted = omittedFiles(event.clipboardData.files, 'source-mode')
+      const report = this.runtime.omittedLater()
       void this.runtime
         .paste({
           text: event.clipboardData.getData('text/plain'),
           html: event.clipboardData.getData('text/html'),
           markdown: event.clipboardData.getData('text/markdown') || undefined,
         })
+        .then(() => report(omitted))
         .catch((error) => this.runtime.report(error))
     })
     this.element.addEventListener('drop', (event) => {
       const data = event.dataTransfer
+      if (!data) return
       if (
-        !data ||
-        data.getData('text/plain') ||
-        !hasImageFile(data.files) ||
-        !this.runtime.refusesImages(true)
-      )
+        !data.getData('text/plain') &&
+        hasImageFile(data.files) &&
+        this.runtime.refusesImages(true)
+      ) {
+        event.preventDefault()
+        if (this.runtime.writable()) this.runtime.report(imagesRefused())
         return
-      event.preventDefault()
-      if (this.runtime.writable()) this.runtime.report(imagesRefused())
+      }
+      if (data.files.length && this.runtime.writable()) {
+        const omitted = omittedFiles(
+          data.files,
+          this.runtime.hostTakesImageDrops() ? undefined : 'source-mode',
+        )
+        const report = this.runtime.omittedLater()
+        // The browser inserts the dropped text after this handler returns.
+        setTimeout(() => {
+          if (this.runtime.writable()) report(omitted)
+        })
+      }
     })
     this.element.addEventListener('compositionstart', () => {
       this.composingValue = true

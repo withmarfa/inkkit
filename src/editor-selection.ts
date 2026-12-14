@@ -377,6 +377,8 @@ function blockAt(
         return { type: 'heading', level: node.attrs.level }
       case 'code_block':
         return { type: 'codeBlock' }
+      case 'literal_markdown':
+        return { type: 'literalMarkdown' }
       case 'list_item':
         return node.attrs.checked == null
           ? {

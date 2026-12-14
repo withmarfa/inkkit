@@ -55,6 +55,8 @@ import { showsFenceInfo } from './code-fences'
 import { coded } from './errors'
 import { insideText, withFinalBreaks } from './paste-final-break'
 import { distinctImages } from './image-identity'
+import { omittedFiles, omittedImages } from './omitted-files'
+import type { OmittedFiles } from './editor-host-input'
 import {
   InkKitError,
   type ClipboardInput,
@@ -76,6 +78,7 @@ interface PasteControllerOptions {
   adapter?: ImageAdapter
   hostTakesImageDrops?: boolean
   onError?: (error: unknown) => void
+  onOmitted?: (omitted: OmittedFiles[]) => void
   commit?: <T>(apply: () => T) => T
   onPendingChanged?: () => void
   editable?: () => boolean
@@ -167,8 +170,19 @@ export class PasteController {
                   !data?.getData('text/html') ||
                   !view.editable ||
                   view.dragging
-                )
+                ) {
+                  if (data?.files.length && view.editable && !view.dragging) {
+                    // Files without HTML are never imported here; ProseMirror inserts any dropped text during this event.
+                    const omitted = omittedFiles(
+                      data.files,
+                      this.options.hostTakesImageDrops
+                        ? undefined
+                        : 'drop-without-html',
+                    )
+                    queueMicrotask(() => this.reportOmitted(omitted))
+                  }
                   return false
+                }
                 event.preventDefault()
                 const target = blockDropRange(
                   view,
@@ -176,6 +190,7 @@ export class PasteController {
                   event.clientY,
                 )
                 view.focus()
+                const omitted = omittedFiles(data.files)
                 void this.run(
                   {
                     text: data.getData('text/plain'),
@@ -184,7 +199,9 @@ export class PasteController {
                   },
                   imageFiles(data.files),
                   target,
-                ).catch((error) => options.onError?.(error))
+                )
+                  .then(() => this.reportOmitted(omitted))
+                  .catch((error) => options.onError?.(error))
                 return true
               },
             },
@@ -204,12 +221,19 @@ export class PasteController {
                 const plain = clipboard.getData('text/plain')
                 // Without plain text only images are left; HTML and Markdown stay unread.
                 const images = plain ? [] : imageFiles(clipboard.files)
+                const omitted = omittedFiles(
+                  clipboard.files,
+                  plain ? 'plain-text-preference' : undefined,
+                )
                 try {
-                  if (plain) this.options.pastePlainText(plain)
-                  else if (images.length)
-                    void this.run({ text: '' }, images).catch((error) =>
-                      options.onError?.(error),
-                    )
+                  if (plain) {
+                    this.options.pastePlainText(plain)
+                    this.reportOmitted(omitted)
+                  } else if (images.length)
+                    void this.run({ text: '' }, images)
+                      .then(() => this.reportOmitted(omitted))
+                      .catch((error) => options.onError?.(error))
+                  else this.reportOmitted(omitted)
                 } catch (error) {
                   options.onError?.(error)
                 }
@@ -222,14 +246,27 @@ export class PasteController {
                 view.editable
               ) {
                 const data = event.clipboardData
+                const omitted = omittedFiles(data.files, 'rich-text')
                 void this.run({
                   text: data.getData('text/plain'),
                   html: data.getData('text/html') || undefined,
-                }).catch((error) => options.onError?.(error))
+                })
+                  .then(() => this.reportOmitted(omitted))
+                  .catch((error) => options.onError?.(error))
                 return true
               }
               const claim = claimsPaste(view, event)
-              if (claim === false) return false
+              if (claim === false) {
+                if (view.state.selection.$from.parent.type.spec.code) {
+                  const omitted = omittedFiles(
+                    clipboard?.files ?? [],
+                    'code-block',
+                  )
+                  // ProseMirror inserts the text during this event.
+                  queueMicrotask(() => this.reportOmitted(omitted))
+                }
+                return false
+              }
               const data = event.clipboardData!
               const text = data.getData('text/plain')
               const html = data.getData('text/html')
@@ -240,6 +277,7 @@ export class PasteController {
                 return true
               }
               const files = imageFiles(data.files)
+              const omitted = omittedFiles(data.files)
               void this.run(
                 {
                   text,
@@ -247,15 +285,33 @@ export class PasteController {
                   plainText: this.options.literalText?.() ?? false,
                 },
                 files,
-              ).catch((error) => options.onError?.(error))
+              )
+                .then(() => this.reportOmitted(omitted))
+                .catch((error) => options.onError?.(error))
               return true
             },
           },
         }),
     )
   }
-  paste(input: PasteInput): Promise<void> {
-    return this.run(input)
+  reportOmitted(omitted: OmittedFiles[]): void {
+    if (
+      omitted.length &&
+      !this.dead &&
+      this.options.editable?.() !== false &&
+      this.options.ctx().get(editorViewCtx).editable
+    )
+      this.options.onOmitted?.(omitted)
+  }
+  async paste(input: PasteInput): Promise<void> {
+    const view = this.options.ctx().get(editorViewCtx)
+    const reason = this.options.richText?.()
+      ? 'rich-text'
+      : view.state.selection.$from.parent.type.spec.code
+        ? 'code-block'
+        : undefined
+    await this.run(input)
+    this.reportOmitted(omittedImages(input.images, reason))
   }
   private anchor(operation: Anchor): Anchor {
     const mapped = this.key.getState(
