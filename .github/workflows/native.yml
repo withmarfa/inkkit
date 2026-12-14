@@ -1,0 +1,68 @@
+name: Native
+# Runs the exact packed candidate in a real WKWebView, the engine the apps embed. The release workflow calls it before
+# publishing. To run it by hand, give it the id of a CI run that uploaded `package-candidate` (a CI dispatch or a release run).
+on:
+  workflow_call:
+  workflow_dispatch:
+    inputs:
+      run-id:
+        description: Id of a CI run that uploaded the package-candidate artifact
+        required: true
+permissions:
+  contents: read
+  actions: read
+jobs:
+  native:
+    # GitHub-hosted macOS 27 image, as the Swift lane: the host is built for macOS 27. actions/runner-images issue 14404.
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '26'
+      - name: Download the candidate from this run
+        if: ${{ github.event_name != 'workflow_dispatch' }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: package-candidate
+          path: candidate
+      - name: Download the candidate from the CI run
+        if: ${{ github.event_name == 'workflow_dispatch' }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: package-candidate
+          path: candidate
+          run-id: ${{ inputs.run-id }}
+          github-token: ${{ github.token }}
+      - name: Find the candidate archive
+        run: |
+          set -eu
+          archives=$(find candidate -name 'withmarfa-inkkit-*.tgz')
+          test "$(echo "$archives" | wc -l)" -eq 1
+          echo "ARCHIVE=$PWD/$archives" >> "$GITHUB_ENV"
+      - name: Build the consumers from the archive
+        run: |
+          node scripts/interop/build-consumer.mjs "$ARCHIVE" _local/interop/consumer
+          node scripts/interop/build-consumer.mjs "$ARCHIVE" _local/interop/core-consumer core
+      - name: Build the host and the clipboard helper
+        run: |
+          swiftc -target arm64-apple-macos27.0 scripts/interop/WebKitHost.swift -o _local/interop/webkit-host
+          swiftc scripts/interop/Clipboard.swift -o _local/interop/clipboard
+      - name: Core and host controls
+        run: node scripts/interop/verify-native.mjs _local/interop/consumer/dist/index.html _local/interop/results _local/interop/webkit-host --archive "$ARCHIVE" --group core --group host-controls
+      - name: Core in the core entry
+        if: ${{ !cancelled() }}
+        run: node scripts/interop/verify-native.mjs _local/interop/core-consumer/dist/index.html _local/interop/core-results _local/interop/webkit-host --archive "$ARCHIVE" --group core
+      - name: Native editing probes
+        if: ${{ !cancelled() }}
+        run: node scripts/interop/verify-native.mjs _local/interop/consumer/dist/index.html _local/interop/editing-results _local/interop/webkit-host --archive "$ARCHIVE" --group native-editing --clipboard _local/interop/clipboard
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: native-evidence
+          path: |
+            _local/interop/results
+            _local/interop/core-results
+            _local/interop/editing-results
+          retention-days: 14
