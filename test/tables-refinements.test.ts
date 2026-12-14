@@ -537,30 +537,40 @@ test('an HTML image recognised by the parser uses managed import inside a table'
   )
 })
 
+const hundredLines = Array.from({ length: 101 }, (_, index) => `line ${index}`)
+
+// [pasted text, saved text of { text, markdown: text }, extra end-of-note
+// break the paste rule adds to { text } only]
 test.each([
-  'one\ttwo\t',
-  'def f():\n\treturn 1',
-  '\tfirst\n\tsecond',
-  'def f():\r\n\treturn "雪"\r\n',
-  'one\ttwo\nthree',
-  '"**unfinished\tcell',
-  Array.from({ length: 101 }, (_, index) => `\tline ${index}`).join('\n'),
-])('ambiguous tabbed plain text follows the Markdown route: %j', (text) =>
-  run(async (editor, ctx) => {
-    editor.loadDocument({ ...input, text: '' })
-    await editor.paste({ text, markdown: text })
-    const expected = editor.snapshot().text
-    editor.loadDocument({ ...input, generation: 2, text: '' })
-    await editor.paste({ text })
-    expect(editor.snapshot().text).toBe(expected)
-    expect(ctx.get(editorViewCtx).dom.querySelector('table')).toBeNull()
-    const saved = editor.snapshot().text
-    const view = ctx.get(editorViewCtx)
-    undo(view.state, view.dispatch)
-    expect(editor.snapshot().text).toBe('')
-    editor.loadDocument({ ...input, generation: 3, text: saved })
-    expect(editor.snapshot().text).toBe(saved)
-  }),
+  ['one\ttwo\t', 'one\ttwo\n', ''],
+  ['def f():\n\treturn 1', 'def f():\nreturn 1\n', ''],
+  ['\tfirst\n\tsecond', '```\nfirst\nsecond\n```\n', ''],
+  ['def f():\r\n\treturn "雪"\r\n', 'def f():\nreturn "雪"\n', '\n<br />\n'],
+  ['one\ttwo\nthree', 'one\ttwo\nthree\n', ''],
+  ['"**unfinished\tcell', '"\\*\\*unfinished\tcell\n', ''],
+  [
+    hundredLines.map((line) => `\t${line}`).join('\n'),
+    `\`\`\`\n${hundredLines.join('\n')}\n\`\`\`\n`,
+    '',
+  ],
+])(
+  'ambiguous tabbed plain text follows the Markdown route: %j',
+  (text, markdownSaved, finalBreak) =>
+    run(async (editor, ctx) => {
+      editor.loadDocument({ ...input, text: '' })
+      await editor.paste({ text, markdown: text })
+      expect(editor.snapshot().text).toBe(markdownSaved)
+      editor.loadDocument({ ...input, generation: 2, text: '' })
+      await editor.paste({ text })
+      expect(editor.snapshot().text).toBe(markdownSaved + finalBreak)
+      expect(ctx.get(editorViewCtx).dom.querySelector('table')).toBeNull()
+      const saved = editor.snapshot().text
+      const view = ctx.get(editorViewCtx)
+      undo(view.state, view.dispatch)
+      expect(editor.snapshot().text).toBe('')
+      editor.loadDocument({ ...input, generation: 3, text: saved })
+      expect(editor.snapshot().text).toBe(saved)
+    }),
 )
 
 test('rectangular TSV with CRLF, quotes, Unicode and empty cells creates a table', () =>
