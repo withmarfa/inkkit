@@ -66,7 +66,7 @@ interface SourceRuntime {
   publish(): void
   paste(input: ClipboardInput): Promise<void>
   refusesImages(drop: boolean): boolean
-  omitted(omitted: OmittedFiles[]): void
+  omittedLater(): (omitted: OmittedFiles[]) => void
   hostTakesImageDrops(): boolean
   report(error: unknown): void
   reveal(): void
@@ -243,13 +243,14 @@ export class SourceSurface {
         return
       }
       const omitted = omittedFiles(event.clipboardData.files, 'source-mode')
+      const report = this.runtime.omittedLater()
       void this.runtime
         .paste({
           text: event.clipboardData.getData('text/plain'),
           html: event.clipboardData.getData('text/html'),
           markdown: event.clipboardData.getData('text/markdown') || undefined,
         })
-        .then(() => this.runtime.omitted(omitted))
+        .then(() => report(omitted))
         .catch((error) => this.runtime.report(error))
     })
     this.element.addEventListener('drop', (event) => {
@@ -269,9 +270,10 @@ export class SourceSurface {
           data.files,
           this.runtime.hostTakesImageDrops() ? undefined : 'source-mode',
         )
+        const report = this.runtime.omittedLater()
         // The browser inserts the dropped text after this handler returns.
         setTimeout(() => {
-          if (this.runtime.writable()) this.runtime.omitted(omitted)
+          if (this.runtime.writable()) report(omitted)
         })
       }
     })

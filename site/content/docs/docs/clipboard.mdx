@@ -115,7 +115,7 @@ const editor = await InkKitEditor.mount(root, {
 | `source-mode` | Images pasted or dropped in source mode or in a TXT document. |
 | `plain-text-preference` | Images that came with text while `textInput.paste` is `'plainText'`. Without text, the images still go in. |
 | `rich-text` | Images pasted into an RTF document, which holds none. |
-| `drop-without-html` | Image files dropped with no HTML, which InkKit doesn't import. Not reported when you pass `files` without `imageDrops: 'refuse'`, because your app takes those drops. |
+| `drop-without-html` | Image files dropped with no HTML, which InkKit doesn't import. Not reported when you pass `files` without `imageDrops: 'refuse'` and no `images` adapter, because your app takes those drops. With an `images` adapter, `files.imageDrops` doesn't route drops, so they are reported. |
 
 `count` is the number of file entries the paste or drop carried for that reason. One picture can arrive as several entries, such as PNG and TIFF, so `count` can exceed the number of pictures. A drop of files with no HTML reports every file that isn't an image as `not-an-image`, even when your app takes image drops. `editor.paste` reports the `images` you pass that have no `source`, under the reason that applies.
 

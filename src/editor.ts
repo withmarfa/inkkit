@@ -1283,8 +1283,24 @@ export class InkKitEditor<F extends DocumentFormat = TextDocumentFormat> {
     await this.pasteController.paste(input)
   }
 
-  private reportOmitted(omitted: OmittedFiles[]): void {
-    if (omitted.length) this.events.filesOmitted?.(omitted)
+  private reportOmitted(
+    omitted: OmittedFiles[],
+    from = this.session.capture(),
+  ): void {
+    const now = this.session.capture()
+    if (
+      omitted.length &&
+      !this.destroyed &&
+      now.documentId === from.documentId &&
+      now.generation === from.generation
+    )
+      this.events.filesOmitted?.(omitted)
+  }
+
+  /** Reports later, unless the editor is destroyed or another document has loaded since this call. */
+  private omittedLater(): (omitted: OmittedFiles[]) => void {
+    const from = this.session.capture()
+    return (omitted) => this.reportOmitted(omitted, from)
   }
 
   private get pastesPlainText(): boolean {
@@ -1544,7 +1560,7 @@ export class InkKitEditor<F extends DocumentFormat = TextDocumentFormat> {
       ctx: () => instance.editor.ctx,
       context: () => instance.context(),
       adapter: options.images,
-      hostTakesImageDrops,
+      hostTakesImageDrops: hostTakesImageDrops && !options.images,
       onError: (error) => instance.calls.report(error),
       onOmitted: (omitted) => events.filesOmitted?.(omitted),
       commit: (apply) => instance.calls.run(apply),
@@ -1668,10 +1684,8 @@ export class InkKitEditor<F extends DocumentFormat = TextDocumentFormat> {
       refusesImages: (drop) =>
         !options.images && !(drop && hostTakesImageDrops),
       report: (error) => instance.calls.report(error),
-      omitted: (omitted) => {
-        instance.reportOmitted(omitted)
-      },
-      hostTakesImageDrops: () => hostTakesImageDrops,
+      omittedLater: () => instance.omittedLater(),
+      hostTakesImageDrops: () => hostTakesImageDrops && !options.images,
       reveal: () => instance.revealLiteralSelection(),
     })
     instance.activation = new EditorActivation(root, {

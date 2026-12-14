@@ -540,7 +540,7 @@ export interface CommandState extends DocumentVersion {
   }
 }
 
-/** Why a paste or drop left files out: the file is `not-an-image`; the caret is in a `code-block` or a Markdown block kept as source; the editor is in `source-mode`; `textInput.paste` is `'plainText'`; the document is `rich-text`; or an image was dropped as a file with no HTML (`drop-without-html`), which InkKit doesn't import and your app didn't take through `files.imageDrops`. */
+/** Why a paste or drop left files out: the file is `not-an-image`; the caret is in a `code-block` or a Markdown block kept as source; the editor is in `source-mode`; `textInput.paste` is `'plainText'`; the document is `rich-text`; or an image was dropped as a file with no HTML (`drop-without-html`), which InkKit doesn't import and your app didn't take through `files.imageDrops`. Your app takes them only when you mount without an `images` adapter. */
 export type OmittedFilesReason =
   | 'not-an-image'
   | 'code-block'

@@ -353,7 +353,7 @@ describe('files a paste leaves out', () => {
   test('a source mode drop leaves image drops to a host that takes them', () =>
     session(
       'Start\n',
-      { images: adapter, files: { imageDrops: 'host' } } as EditorOptions,
+      { files: { imageDrops: 'host' } } as EditorOptions,
       async (editor, root, omitted) => {
         editor.setEditingMode('source')
         dropOn(root.querySelector('textarea')!, [image(), pdf()], {})
@@ -361,6 +361,46 @@ describe('files a paste leaves out', () => {
         expect(omitted).toEqual([[{ reason: 'not-an-image', count: 1 }]])
       },
     ))
+
+  test('a source mode drop with images and files still reports the images', () =>
+    session(
+      'Start\n',
+      { images: adapter, files: { imageDrops: 'host' } } as EditorOptions,
+      async (editor, root, omitted) => {
+        editor.setEditingMode('source')
+        dropOn(root.querySelector('textarea')!, [image(), pdf()], {})
+        await settle()
+        expect(omitted).toEqual([
+          [
+            { reason: 'not-an-image', count: 1 },
+            { reason: 'source-mode', count: 1 },
+          ],
+        ])
+      },
+    ))
+
+  test('a source mode drop reports nothing once the editor is destroyed', () =>
+    session('Start\n', { images: adapter }, async (editor, root, omitted) => {
+      editor.setEditingMode('source')
+      dropOn(root.querySelector('textarea')!, [pdf()], {})
+      await editor.destroy()
+      await settle()
+      expect(omitted).toEqual([])
+    }))
+
+  test('a source mode drop reports nothing once another document loads', () =>
+    session('Start\n', { images: adapter }, async (editor, root, omitted) => {
+      editor.setEditingMode('source')
+      dropOn(root.querySelector('textarea')!, [pdf()], {})
+      editor.loadDocument({
+        documentId: 'other',
+        generation: 2,
+        format: 'md',
+        text: 'Other\n',
+      })
+      await settle()
+      expect(omitted).toEqual([])
+    }))
 
   test('a formatted drop of files with no HTML is reported', () =>
     session('Start\n', { images: adapter }, async (editor, root, omitted) => {
@@ -378,11 +418,22 @@ describe('files a paste leaves out', () => {
   test('a formatted drop of files with no HTML leaves images to a host that takes them but still reports other files', () =>
     session(
       'Start\n',
-      { images: adapter, files: { imageDrops: 'host' } } as EditorOptions,
+      { files: { imageDrops: 'host' } } as EditorOptions,
       async (_editor, root, omitted) => {
         dropOn(formatted(root), [pdf(), image()], {})
         await settle()
         expect(omitted).toEqual([[{ reason: 'not-an-image', count: 1 }]])
+      },
+    ))
+
+  test('a formatted drop with images and files still reports the images', () =>
+    session(
+      'Start\n',
+      { images: adapter, files: { imageDrops: 'host' } } as EditorOptions,
+      async (_editor, root, omitted) => {
+        dropOn(formatted(root), [image()], {})
+        await settle()
+        expect(omitted).toEqual([[{ reason: 'drop-without-html', count: 1 }]])
       },
     ))
 
