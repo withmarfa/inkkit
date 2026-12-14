@@ -4,7 +4,6 @@ import {
   Fragment,
   Slice,
   type Node as ProseNode,
-  type ResolvedPos,
   type Schema,
 } from '@milkdown/kit/prose/model'
 import { TextSelection } from '@milkdown/kit/prose/state'
@@ -16,20 +15,7 @@ import { replacementMarks } from './text-input'
 import { htmlBreakAt } from './hard-break'
 import { imagePlacement } from './image-blocks'
 import { blockDropRange } from './drop-placement'
-
-const containers = ['list_item', 'bullet_list', 'ordered_list', 'blockquote']
-
-function lastInDocument($pos: ResolvedPos): boolean {
-  for (let depth = 0; depth < $pos.depth; depth++) {
-    const node = $pos.node(depth)
-    if (
-      (depth > 0 && !containers.includes(node.type.name)) ||
-      $pos.indexAfter(depth) !== node.childCount
-    )
-      return false
-  }
-  return true
-}
+import { finalBreakBlocks } from './paste-final-break'
 
 export function insertPlainText(
   view: EditorView,
@@ -53,23 +39,17 @@ export function insertPlainText(
       return
     }
     const { $to } = view.state.selection
-    const endsParagraph =
-      pasted &&
-      !inHiddenComment &&
-      !isHTML &&
-      lines.length > 1 &&
-      lines[lines.length - 1] === '' &&
-      $to.parent.type === schema.nodes.paragraph &&
-      $to.parentOffset === $to.parent.content.size &&
-      lastInDocument($to)
-    // A line break that ends a paragraph does not survive saving, so at the end of the document the final one starts an empty paragraph.
-    const paragraph = schema.nodes.paragraph!.create(
-      null,
-      endsParagraph ? children.slice(0, -1) : children,
-    )
-    const content = endsParagraph
-      ? Fragment.from([paragraph, schema.nodes.paragraph!.create()])
-      : Fragment.from(paragraph)
+    const atEnd = $to.parentOffset === $to.parent.content.size
+    let breaks = 0
+    if (pasted && !inHiddenComment && atEnd)
+      while (children.at(-1)?.type === schema.nodes.hardbreak) {
+        children.pop()
+        breaks++
+      }
+    const content = Fragment.from([
+      schema.nodes.paragraph!.create(null, children),
+      ...finalBreakBlocks(schema, breaks, $to),
+    ])
     const transaction = inHiddenComment
       ? insertAfterHiddenComment(view.state, content)
       : view.state.tr

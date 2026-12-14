@@ -53,6 +53,7 @@ import { commentProvenance, isComment, literalCommentSpans } from './comments'
 import { showsWikiTarget } from './linked-syntax'
 import { showsFenceInfo } from './code-fences'
 import { coded } from './errors'
+import { finalBreakBlocks } from './paste-final-break'
 import { distinctImages } from './image-identity'
 import {
   InkKitError,
@@ -776,15 +777,18 @@ export class PasteController {
               anchor.from,
               anchor.to,
               source == null
-                ? slice
+                ? withHtmlFinalBreaks(
+                    slice,
+                    schema,
+                    view.state.doc.resolve(anchor.to),
+                  )
                 : withEdgeSpaces(
                     withTrailingBreaks(
                       slice,
                       source,
                       schema,
                       markdown == null,
-                      view.state.doc.resolve(anchor.to).parentOffset <
-                        view.state.doc.resolve(anchor.to).parent.content.size,
+                      view.state.doc.resolve(anchor.to),
                     ),
                     source,
                     view.state.doc.resolve(anchor.from),
@@ -1108,8 +1112,9 @@ function withTrailingBreaks(
   source: string,
   schema: Schema,
   plain: boolean,
-  follows: boolean,
+  $to: ResolvedPos,
 ): Slice {
+  const follows = $to.parentOffset < $to.parent.content.size
   let count = trailingNewlines(source)
   if (!plain && count > 0) count -= 1
   if (!count) return slice
@@ -1126,16 +1131,46 @@ function withTrailingBreaks(
       slice.openEnd,
     )
   }
-  const blanks = follows ? Math.max(0, count - 2) : count
-  const extras = Array.from({ length: blanks }, () =>
-    schema.nodes.paragraph!.create(),
-  )
+  const extras = follows
+    ? Array.from({ length: Math.max(0, count - 2) }, () =>
+        schema.nodes.paragraph!.create(),
+      )
+    : finalBreakBlocks(schema, count, $to)
   const content = last
     ? slice.content.append(Fragment.fromArray(extras))
     : Fragment.fromArray(
         extras.length ? extras : [schema.nodes.paragraph!.create()],
       )
   return new Slice(content, last ? slice.openStart : 1, 0)
+}
+
+// Pasted HTML that ends in line breaks follows the same rule as pasted text.
+function withHtmlFinalBreaks(
+  slice: Slice,
+  schema: Schema,
+  $to: ResolvedPos,
+): Slice {
+  const last = slice.content.lastChild
+  if (
+    last?.type.name !== 'paragraph' ||
+    $to.parentOffset < $to.parent.content.size
+  )
+    return slice
+  let content = last.content
+  let count = 0
+  while (content.lastChild?.type.name === 'hardbreak') {
+    content = content.cut(0, content.size - 1)
+    count++
+  }
+  if (!count) return slice
+  const blanks = finalBreakBlocks(schema, count, $to)
+  return new Slice(
+    slice.content
+      .replaceChild(slice.content.childCount - 1, last.copy(content))
+      .append(Fragment.fromArray(blanks)),
+    slice.openStart,
+    blanks.length ? 0 : slice.openEnd,
+  )
 }
 
 /** Markdown drops edge spaces of a paragraph; keep those beside the caret, drop those beside a line break or on an empty line. */

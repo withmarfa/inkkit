@@ -4,7 +4,7 @@ import { TextSelection } from '@milkdown/kit/prose/state'
 import type { InkKitError } from '../src/types'
 import { load, unsafeAddresses, withEditor } from './paste-session'
 
-// Each caret must give the outcome in `fixtures/paste-wrapped-runs.json`: the saved bytes, or `error:<codes>`. An `error:internal` entry is never compared. RECORD_PASTE_OUTCOMES=<path> writes this run's outcomes to <path>.
+// Each caret must give the outcome in `fixtures/paste-wrapped-runs.json`: the saved bytes, or `error:<codes>`. RECORD_PASTE_OUTCOMES=<path> writes this run's outcomes to <path>.
 
 const table = '<table><tr><td>a</td></tr></table>'
 const refused = '<a href="javascript:alert(1)">'
@@ -107,9 +107,7 @@ test('loose list items pasted at every caret land as they did before, or are ref
   )
   expect([...outcomes.keys()]).toEqual(Object.keys(before))
   const changed = Object.entries(before)
-    .filter(
-      ([key, was]) => was !== 'error:internal' && outcomes.get(key) !== was,
-    )
+    .filter(([key, was]) => outcomes.get(key) !== was)
     .map(([key, was]) => ({ key, was, now: outcomes.get(key) }))
   expect(changed).toEqual([])
 }, 300_000)
