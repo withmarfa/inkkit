@@ -26,8 +26,16 @@ jobs:
     needs: tag
     uses: ./.github/workflows/ci.yml
 
+  # The apps embed WKWebView, which Playwright's WebKit is not, so the packed candidate runs in a real one before it publishes.
+  native:
+    needs: checks
+    uses: ./.github/workflows/native.yml
+    permissions:
+      contents: read
+      actions: read
+
   publish:
-    needs: [tag, checks]
+    needs: [tag, checks, native]
     runs-on: ubuntu-latest
     # The environment accepts only v* tags; every publication also requires source validation and CI.
     environment: npm
