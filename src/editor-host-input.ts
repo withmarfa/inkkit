@@ -540,17 +540,19 @@ export interface CommandState extends DocumentVersion {
   }
 }
 
-/** Why a paste or drop left files out: the file is `not-an-image`; the caret is in a `code-block` or a Markdown block kept as source; the editor is in `source-mode`; `textInput.paste` is `'plainText'`; or the document is `rich-text`. */
+/** Why a paste or drop left files out: the file is `not-an-image`; the caret is in a `code-block` or a Markdown block kept as source; the editor is in `source-mode`; `textInput.paste` is `'plainText'`; the document is `rich-text`; or an image was dropped as a file with no HTML (`drop-without-html`), which InkKit doesn't import and your app didn't take through `files.imageDrops`. */
 export type OmittedFilesReason =
   | 'not-an-image'
   | 'code-block'
   | 'source-mode'
   | 'plain-text-preference'
   | 'rich-text'
+  | 'drop-without-html'
 
 /** How many files of one paste or drop were left out, and why. */
 export interface OmittedFiles {
   reason: OmittedFilesReason
+  /** The file entries the paste or drop carried for this reason. One picture can arrive as several, such as PNG and TIFF, so it can exceed the number of pictures. */
   count: number
 }
 
@@ -561,7 +563,7 @@ export interface EditorEvents<F extends DocumentFormat = TextDocumentFormat> {
   changed(snapshot: DocumentSnapshot<F>): void
   /** Availability or the caret changed, and once after each load. */
   commandStateChanged?(state: CommandState): void
-  /** A paste or drop went in without some of its files. Called once, after the rest went in, with a count for each reason. Not called when nothing was left out or the paste was refused. */
+  /** A paste or drop went in without some of its files. Called once, after the rest of the paste or drop went in, with a count for each reason. Not called when nothing was left out or the paste was refused. */
   filesOmitted?(omitted: OmittedFiles[]): void
   /** A primary click with Mod on a link. Without it, links don't open. In an editor that can't be
    *  edited, a plain click opens it too. */

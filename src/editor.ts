@@ -32,6 +32,7 @@ import {
   editorOptions,
   type CommandState,
   type EditorEvents,
+  type OmittedFiles,
   hostEvents,
   documentInput,
   textRange,
@@ -183,6 +184,7 @@ import {
   refuseFoldedEdit,
 } from './heading-fold'
 import { assertHiddenCommentsKept } from './hidden-comments'
+import { omittedImages } from './omitted-files'
 import { PasteController, imagesRefused } from './paste'
 import { refusedInput } from './refused-input'
 import { EditorFindSession } from './find-session'
@@ -1264,6 +1266,7 @@ export class InkKitEditor<F extends DocumentFormat = TextDocumentFormat> {
     if (this.pastesPlainText) {
       if (input.text) {
         this.unrecorded(() => this.pasteAsPlainText(input.text))
+        this.reportOmitted(omittedImages(input.images, 'plain-text-preference'))
         return
       }
       if (!input.images?.length) return
@@ -1274,9 +1277,14 @@ export class InkKitEditor<F extends DocumentFormat = TextDocumentFormat> {
       if (!text && input.images?.length && !this.options.images)
         throw imagesRefused()
       this.unrecorded(() => this.pasteAsPlainText(text))
+      this.reportOmitted(omittedImages(input.images, 'source-mode'))
       return
     }
     await this.pasteController.paste(input)
+  }
+
+  private reportOmitted(omitted: OmittedFiles[]): void {
+    if (omitted.length) this.events.filesOmitted?.(omitted)
   }
 
   private get pastesPlainText(): boolean {
@@ -1661,8 +1669,9 @@ export class InkKitEditor<F extends DocumentFormat = TextDocumentFormat> {
         !options.images && !(drop && hostTakesImageDrops),
       report: (error) => instance.calls.report(error),
       omitted: (omitted) => {
-        if (omitted.length) events.filesOmitted?.(omitted)
+        instance.reportOmitted(omitted)
       },
+      hostTakesImageDrops: () => hostTakesImageDrops,
       reveal: () => instance.revealLiteralSelection(),
     })
     instance.activation = new EditorActivation(root, {

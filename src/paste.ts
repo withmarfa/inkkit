@@ -55,7 +55,7 @@ import { showsFenceInfo } from './code-fences'
 import { coded } from './errors'
 import { insideText, withFinalBreaks } from './paste-final-break'
 import { distinctImages } from './image-identity'
-import { omittedFiles } from './omitted-files'
+import { omittedFiles, omittedImages } from './omitted-files'
 import type { OmittedFiles } from './editor-host-input'
 import {
   InkKitError,
@@ -170,8 +170,19 @@ export class PasteController {
                   !data?.getData('text/html') ||
                   !view.editable ||
                   view.dragging
-                )
+                ) {
+                  if (data?.files.length && view.editable && !view.dragging) {
+                    // Files without HTML are never imported here; ProseMirror inserts any dropped text during this event.
+                    const omitted = omittedFiles(
+                      data.files,
+                      this.options.hostTakesImageDrops
+                        ? undefined
+                        : 'drop-without-html',
+                    )
+                    queueMicrotask(() => this.reportOmitted(omitted))
+                  }
                   return false
+                }
                 event.preventDefault()
                 const target = blockDropRange(
                   view,
@@ -246,10 +257,14 @@ export class PasteController {
               }
               const claim = claimsPaste(view, event)
               if (claim === false) {
-                if (view.state.selection.$from.parent.type.spec.code)
-                  this.reportOmitted(
-                    omittedFiles(clipboard?.files ?? [], 'code-block'),
+                if (view.state.selection.$from.parent.type.spec.code) {
+                  const omitted = omittedFiles(
+                    clipboard?.files ?? [],
+                    'code-block',
                   )
+                  // ProseMirror inserts the text during this event.
+                  queueMicrotask(() => this.reportOmitted(omitted))
+                }
                 return false
               }
               const data = event.clipboardData!
@@ -279,7 +294,7 @@ export class PasteController {
         }),
     )
   }
-  private reportOmitted(omitted: OmittedFiles[]): void {
+  reportOmitted(omitted: OmittedFiles[]): void {
     if (
       omitted.length &&
       !this.dead &&
@@ -288,8 +303,15 @@ export class PasteController {
     )
       this.options.onOmitted?.(omitted)
   }
-  paste(input: PasteInput): Promise<void> {
-    return this.run(input)
+  async paste(input: PasteInput): Promise<void> {
+    const view = this.options.ctx().get(editorViewCtx)
+    const reason = this.options.richText?.()
+      ? 'rich-text'
+      : view.state.selection.$from.parent.type.spec.code
+        ? 'code-block'
+        : undefined
+    await this.run(input)
+    this.reportOmitted(omittedImages(input.images, reason))
   }
   private anchor(operation: Anchor): Anchor {
     const mapped = this.key.getState(

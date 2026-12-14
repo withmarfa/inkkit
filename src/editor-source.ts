@@ -67,6 +67,7 @@ interface SourceRuntime {
   paste(input: ClipboardInput): Promise<void>
   refusesImages(drop: boolean): boolean
   omitted(omitted: OmittedFiles[]): void
+  hostTakesImageDrops(): boolean
   report(error: unknown): void
   reveal(): void
 }
@@ -253,18 +254,26 @@ export class SourceSurface {
     })
     this.element.addEventListener('drop', (event) => {
       const data = event.dataTransfer
-      // The browser inserts the dropped text itself.
-      if (data?.getData('text/plain') && this.runtime.writable())
-        this.runtime.omitted(omittedFiles(data.files, 'source-mode'))
+      if (!data) return
       if (
-        !data ||
-        data.getData('text/plain') ||
-        !hasImageFile(data.files) ||
-        !this.runtime.refusesImages(true)
-      )
+        !data.getData('text/plain') &&
+        hasImageFile(data.files) &&
+        this.runtime.refusesImages(true)
+      ) {
+        event.preventDefault()
+        if (this.runtime.writable()) this.runtime.report(imagesRefused())
         return
-      event.preventDefault()
-      if (this.runtime.writable()) this.runtime.report(imagesRefused())
+      }
+      if (data.files.length && this.runtime.writable()) {
+        const omitted = omittedFiles(
+          data.files,
+          this.runtime.hostTakesImageDrops() ? undefined : 'source-mode',
+        )
+        // The browser inserts the dropped text after this handler returns.
+        setTimeout(() => {
+          if (this.runtime.writable()) this.runtime.omitted(omitted)
+        })
+      }
     })
     this.element.addEventListener('compositionstart', () => {
       this.composingValue = true

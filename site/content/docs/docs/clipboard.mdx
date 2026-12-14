@@ -112,11 +112,14 @@ const editor = await InkKitEditor.mount(root, {
 | --- | --- |
 | `not-an-image` | Any file whose type isn't `image/*`, including one with no type. InkKit imports only images. |
 | `code-block` | Images pasted while the caret is in a code block or a Markdown block kept as source. The text goes in as text. |
-| `source-mode` | Images pasted in source mode or in a TXT document, and images dropped there with text. |
+| `source-mode` | Images pasted or dropped in source mode or in a TXT document. |
 | `plain-text-preference` | Images that came with text while `textInput.paste` is `'plainText'`. Without text, the images still go in. |
 | `rich-text` | Images pasted into an RTF document, which holds none. |
+| `drop-without-html` | Image files dropped with no HTML, which InkKit doesn't import. Not reported when you pass `files` without `imageDrops: 'refuse'`, because your app takes those drops. |
 
-Nothing is reported when no file is left out, when the paste is refused or stale, or when the editor is read-only. A drop of files with no HTML in a formatted document is not reported, because your app may take it. A `Block` of `literalMarkdown` in `caret.block` tells a toolbar that the caret is in a Markdown block kept as source, where images can't go.
+`count` is the number of file entries the paste or drop carried for that reason. One picture can arrive as several entries, such as PNG and TIFF, so `count` can exceed the number of pictures. A drop of files with no HTML reports every file that isn't an image as `not-an-image`, even when your app takes image drops. `editor.paste` reports the `images` you pass that have no `source`, under the reason that applies.
+
+Nothing is reported when no file is left out, when the paste is refused or stale, or when the editor is read-only. A `Block` of `literalMarkdown` in `caret.block` tells a toolbar that the caret is in a Markdown block kept as source, where images can't go.
 
 ## Paste as Plain Text
 
