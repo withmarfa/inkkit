@@ -43,7 +43,7 @@ function save(): string | undefined {
 - **`events.error` receives failures no call is waiting for,** such as an edit the person makes, a file that won't resolve or a step `destroy()` couldn't finish. `destroy()` never rejects. A failure a call reports doesn't also go to `events.error`.
 - **`refused` holds the text a refused edit would have added.** A `hidden-text` error carries it whenever the edit inserted text, so a host can give back what a person typed, pasted or dropped instead of losing it. Typing, composition and a call such as `insertText` give plain `text`. A paste or drop gives the clipboard's plain `text`, and `markdown` when the paste had Markdown. A refusal that inserted nothing, such as a deletion, has no `refused`. A drag that moves text already in the document has none either, because applying it again would duplicate that text.
 - **An exception in your own event handler stays yours.** InkKit passes it to `reportError()` and carries on. Only the `clipboard` and `copyImage` handlers differ: their failure arrives as `clipboard-unavailable`.
-- **Output that loses something isn't an error.** `clipboardSnapshot` and `printableSnapshot` report it in their own `error` and `warnings` fields. A paste or drop that leaves out files reports `events.filesOmitted`; see [Find out what a paste leaves out](/docs/clipboard#find-out-what-a-paste-leaves-out).
+- **Output that loses something isn't an error.** `clipboardSnapshot` and `printableSnapshot` report it in their own `error` and `warnings` fields. A paste or drop that leaves out files reports it through `events.filesOmitted`, described with `EditorEvents` in [Editor](/reference/editor).
 
 ## Error codes
 

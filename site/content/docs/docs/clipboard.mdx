@@ -92,35 +92,6 @@ await editor.paste({ text, html, images }, generation)
 
 A paste that can't be saved as shown rejects with `preservation` and changes nothing; offer Paste as Plain Text instead. A pasted link keeps its address only if [`format('link')`](/docs/controls#format-and-edit) would accept it, and otherwise stays text.
 
-## Find out what a paste leaves out
-
-A paste or drop inserts what it can and leaves out files it can't hold. When that happens, `events.filesOmitted` is called once, after the rest went in, with a count for each reason:
-
-```ts
-import { InkKitEditor } from '@withmarfa/inkkit'
-
-const editor = await InkKitEditor.mount(root, {
-  changed: scheduleSave,
-  filesOmitted(omitted) {
-    for (const { reason, count } of omitted)
-      console.log(`${count} file(s) left out: ${reason}`)
-  },
-})
-```
-
-| `reason` | The files left out |
-| --- | --- |
-| `not-an-image` | Any file whose type isn't `image/*`, including one with no type. InkKit imports only images. |
-| `code-block` | Images pasted while the caret is in a code block or a Markdown block kept as source. The text goes in as text. |
-| `source-mode` | Images pasted or dropped in source mode or in a TXT document. |
-| `plain-text-preference` | Images that came with text while `textInput.paste` is `'plainText'`. Without text, the images still go in. |
-| `rich-text` | Images pasted into an RTF document, which holds none. |
-| `drop-without-html` | Image files dropped with no HTML, which InkKit doesn't import. Not reported when you pass `files` without `imageDrops: 'refuse'` and no `images` adapter, because your app takes those drops. With an `images` adapter, `files.imageDrops` doesn't route drops, so they are reported. |
-
-`count` is the number of file entries the paste or drop carried for that reason. One picture can arrive as several entries, such as PNG and TIFF, so `count` can exceed the number of pictures. A drop of files with no HTML reports every file that isn't an image as `not-an-image`, even when your app takes image drops. `editor.paste` reports the `images` you pass that have no `source`, under the reason that applies.
-
-Nothing is reported when no file is left out, when the paste is refused or stale, or when the editor is read-only. A `Block` of `literalMarkdown` in `caret.block` tells a toolbar that the caret is in a Markdown block kept as source, where images can't go.
-
 ## Paste as Plain Text
 
 `pasteAsPlainText` inserts text literally, with no formatting or links, and returns whether the document changed:
