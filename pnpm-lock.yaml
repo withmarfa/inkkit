@@ -5,6 +5,7 @@ settings:
   excludeLinksFromLockfile: false
 
 patchedDependencies:
+  micromark-util-edit-map@1.0.0: 9feef50a436a34f8b764cca1530262afbd2c1d62b3f0a172d77f7f98906af335
   prosemirror-drop-indicator@0.1.4: 4afd7e652c59a5f25f8ecc7b74d6370bde7273ee46a28766df1490663f928940
   prosemirror-view@1.42.6: 875aae2f942e1e7a3f80cba592ba21d8b4d3f89a488acb070b46dd27a7a39d88
 
@@ -6316,7 +6317,7 @@ snapshots:
       micromark-util-character: 2.1.1
       micromark-util-chunked: 2.0.1
       micromark-util-classify-character: 2.0.1
-      micromark-util-edit-map: 1.0.0
+      micromark-util-edit-map: 1.0.0(patch_hash=9feef50a436a34f8b764cca1530262afbd2c1d62b3f0a172d77f7f98906af335)
       micromark-util-html-tag-name: 2.0.1
       micromark-util-normalize-identifier: 2.0.1
       micromark-util-resolve-all: 2.0.1
@@ -6517,7 +6518,7 @@ snapshots:
       micromark-util-decode-numeric-character-reference: 2.0.2
       micromark-util-symbol: 2.0.1
 
-  micromark-util-edit-map@1.0.0:
+  micromark-util-edit-map@1.0.0(patch_hash=9feef50a436a34f8b764cca1530262afbd2c1d62b3f0a172d77f7f98906af335):
     dependencies:
       micromark-util-types: 2.0.3
 
@@ -6572,7 +6573,7 @@ snapshots:
       micromark-util-chunked: 2.0.1
       micromark-util-combine-extensions: 2.0.1
       micromark-util-decode-numeric-character-reference: 2.0.2
-      micromark-util-edit-map: 1.0.0
+      micromark-util-edit-map: 1.0.0(patch_hash=9feef50a436a34f8b764cca1530262afbd2c1d62b3f0a172d77f7f98906af335)
       micromark-util-encode: 2.0.1
       micromark-util-normalize-identifier: 2.0.1
       micromark-util-resolve-all: 2.0.1
