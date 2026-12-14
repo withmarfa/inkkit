@@ -37,6 +37,8 @@ The pinned `prosemirror-view@1.42.6` patch in `patches/` cancels deferred focus 
 
 The pinned `prosemirror-drop-indicator@0.1.4` patch resets the last pointer coordinates when a drag leaves or ends, so a later drag at the same point shows the indicator again, and cancels the pending hide timer on destruction. Keep its source and distributed JavaScript aligned when updating the dependency. `test/browser/drop-indicator-lifecycle.spec.ts` checks reentry, visibility, contrast and the color token; `test/drop-indicator.test.ts` checks timer cancellation.
 
+The pinned `micromark-util-edit-map@1.0.0` patch stops `EditMap.consume` copying the events before its first edit, which made a note of thousands of block quotes or callouts parse in more than linear time (micromark/micromark#246, with the change itself in #249). It edits both `index.js` and `dev/index.js`. `test/preservation-long.test.ts` checks the saved bytes of a note of block quotes and callouts; the load times are in `docs/maintainers/performance.md`. Drop the patch when a micromark release carries the fix.
+
 The trade-off: a security fix in a bundled package reaches hosts only through an InkKit release, and a host's dependency audit does not see bundled packages. Dependabot alerts are on for this repository and read `pnpm-lock.yaml`, so they cover the bundled packages. When an alert affects a bundled package, update it in a pull request and release.
 
 ## Bounded verification
