@@ -52,7 +52,30 @@ The first was InkKit's. Each callout counted the lines before its body with `sou
 | 1,600    | 389 ms   | 436 ms   | 380 ms   | 373 ms   |
 | 4,000    | 1,311 ms | 1,257 ms | 1,273 ms | 1,424 ms |
 
-The second is micromark 4.0.3's, which parses many block quotes in more than linear time without InkKit: `micromark('> Body\n\n'.repeat(n))` takes 11, 63, 396 and 7,127 ms for 400, 1,600, 4,000 and 16,000 quotes, and 6, 23, 50 and 199 ms for the same number of list items (fastest of three, Node.js 26.13.1). A note of 4,000 plain block quotes loads in 1,168 ms in InkKit, so callouts now cost about 1.2 times a block quote. withmarfa/inkkit#598 holds that finding and the options. The measurements ran while other builds shared the machine, so figures within about 15% of each other do not differ.
+The second is micromark 4.0.3's, which parses many block quotes in more than linear time without InkKit: `micromark('> Body\n\n'.repeat(n))` takes 11, 63, 396 and 7,127 ms for 400, 1,600, 4,000 and 16,000 quotes, and 6, 23, 50 and 199 ms for the same number of list items (fastest of three, Node.js 26.13.1). A note of 4,000 plain block quotes loads in 1,168 ms in InkKit, so callouts now cost about 1.2 times a block quote. The next section records the patch that removed it. The measurements ran while other builds shared the machine, so figures within about 15% of each other do not differ.
+
+## Many block quotes and callouts, 14 December 2026
+
+micromark 4.0.3 parsed many block quotes in more than linear time, because `EditMap.consume` in micromark-util-edit-map 1.0.0 copied every event before the first edit each time a container closed. The pinned `micromark-util-edit-map@1.0.0` patch removes that copy; the same change is micromark/micromark#249, which is still open. Equivalence: before the change, `consume` truncated `events` to the first edit's position, copied that prefix, emptied the list and pushed the prefix back first; the patch leaves the prefix in place and appends the same slices in the same order.
+
+`loadDocument` on one note of `> [!note] Title` plus `> Body line` repeated, or of `> Body` repeated, each followed by a blank line. Fastest of two loads of texts that differ in their last line, cross-check off, jsdom, Apple M4 Mac mini, Node.js 26.14.0, Vitest 5.0.3, `main` at `91df314`; every load saved as loaded. "Before" is without the patch.
+
+| Block quotes | Before   | After    | Callouts | Before    | After    |
+| ------------ | -------- | -------- | -------- | --------- | -------- |
+| 1,000        | 89 ms    | 78 ms    | 1,000    | 212 ms    | 175 ms   |
+| 4,000        | 710 ms   | 312 ms   | 4,000    | 1,399 ms  | 684 ms   |
+| 16,000       | 9,264 ms | 1,384 ms | 16,000   | 15,488 ms | 3,204 ms |
+
+Four times the callouts now takes 3.9 times as long, and 16,000 load in 3.2 s. `micromark(text)` alone, fastest of three:
+
+| Count  | Quotes before | Quotes after | Callouts before | Callouts after |
+| ------ | ------------- | ------------ | --------------- | -------------- |
+| 400    | 17 ms         | 9 ms         | 19 ms           | 14 ms          |
+| 1,600  | 69 ms         | 26 ms        | 134 ms          | 45 ms          |
+| 4,000  | 362 ms        | 71 ms        | 766 ms          | 104 ms         |
+| 16,000 | 6,526 ms      | 265 ms       | 11,362 ms       | 423 ms         |
+
+"Before" is micromark at its 4.0.3 release commit with its `development` entry; "after" is the patched production entry InkKit bundles. Drop the patch when micromark ships the fix (micromark/micromark#246).
 
 ## Unclosed HTML comment openers, 4 December 2026
 
