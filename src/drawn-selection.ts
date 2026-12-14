@@ -18,6 +18,7 @@ interface Piece extends Bar {
   textBottom: number
 }
 
+// Chromium counts a child's index among its siblings for every range comparison, which grows with the blocks under the root, so the walk compares nodes by identity and compares positions once.
 export function* textPieces(range: Range): Generator<Range> {
   const root = range.commonAncestorContainer
   const doc = root.ownerDocument ?? (root as Document)
@@ -25,8 +26,20 @@ export function* textPieces(range: Range): Generator<Range> {
     yield range
     return
   }
-  // A walk from the root would pass every earlier text node for each range, and a selection can split into many ranges.
   const walker = doc.createTreeWalker(root, NodeFilter.SHOW_TEXT)
+  const end = range.endContainer
+  let last: Text | null
+  if (end.nodeType === Node.TEXT_NODE) last = end as Text
+  else {
+    const before = range.endOffset ? end.childNodes[range.endOffset - 1] : null
+    let from: Node = before ?? end
+    while (before && from.lastChild) from = from.lastChild
+    walker.currentNode = from
+    last =
+      from.nodeType === Node.TEXT_NODE
+        ? (from as Text)
+        : (walker.previousNode() as Text | null)
+  }
   const start = range.startContainer
   let node: Text | null
   if (start.nodeType === Node.TEXT_NODE) {
@@ -41,29 +54,25 @@ export function* textPieces(range: Range): Generator<Range> {
           ? (next as Text)
           : (walker.nextNode() as Text | null)
     } else {
-      let last: Node = start
-      while (last.lastChild) last = last.lastChild
-      walker.currentNode = last
+      let from: Node = start
+      while (from.lastChild) from = from.lastChild
+      walker.currentNode = from
       node = walker.nextNode() as Text | null
     }
   }
-  while (node) {
-    if (range.intersectsNode(node)) {
-      const piece = doc.createRange()
-      piece.setStart(
-        node,
-        node === range.startContainer ? range.startOffset : 0,
-      )
-      piece.setEnd(
-        node,
-        node === range.endContainer ? range.endOffset : node.length,
-      )
-      if (!piece.collapsed) yield piece
-    } else if (
-      range.comparePoint(node, 0) > 0 // past the end of the range
-    )
-      return
-    node = walker.nextNode() as Text | null
+  if (
+    !node ||
+    !last ||
+    (node !== last &&
+      !(node.compareDocumentPosition(last) & Node.DOCUMENT_POSITION_FOLLOWING))
+  )
+    return
+  for (; node; node = walker.nextNode() as Text | null) {
+    const piece = doc.createRange()
+    piece.setStart(node, node === start ? range.startOffset : 0)
+    piece.setEnd(node, node === end ? range.endOffset : node.length)
+    if (!piece.collapsed) yield piece
+    if (node === last) return
   }
 }
 
@@ -167,59 +176,12 @@ function clipTo(
   return clipped
 }
 
-interface Coverage {
-  doc: EditorView['state']['doc']
-  first: number
-  end: number
-  from: number
-  to: number
-}
-
-function visibleBand(
-  view: EditorView,
-): { top: number; bottom: number } | undefined {
-  const win = view.dom.ownerDocument.defaultView
-  if (!win) return undefined
-  const margin = win.innerHeight
-  return { top: -margin, bottom: win.innerHeight + margin }
-}
-
-function windowEdges(
-  view: EditorView,
-  first: number,
-  end: number,
-): { from: number; to: number } | undefined {
-  const children = view.dom.children
-  const start = children[first]
-  if (!start || first >= end) return undefined
-  try {
-    const from = view.posAtDOM(start, 0)
-    const to =
-      end < children.length
-        ? view.posAtDOM(children[end]!, 0)
-        : view.state.doc.content.size
-    return to < from ? undefined : { from, to }
-  } catch {
-    return undefined
-  }
-}
-
 export class SelectionLayer {
   private readonly layer: HTMLElement
   private ranges: Range[] = []
   private frame = 0
   private readonly resize: ResizeObserver | undefined
   private readonly doc: Document
-  private coverage: Coverage | undefined
-  private edges:
-    | {
-        doc: Coverage['doc']
-        first: number
-        end: number
-        from: number
-        to: number
-      }
-    | undefined
 
   constructor(
     private readonly view: EditorView,
@@ -259,52 +221,7 @@ export class SelectionLayer {
 
   clear(): void {
     this.ranges = []
-    this.coverage = undefined
-    this.edges = undefined
     this.layer.replaceChildren()
-  }
-
-  hold(ranges: Range[]): void {
-    this.ranges = ranges
-  }
-
-  reuse(view: EditorView): boolean {
-    const saved = this.coverage
-    if (!saved || saved.doc !== view.state.doc) return false
-    const band = visibleBand(view)
-    if (!band) return false
-    const reached = blocksReaching(view.dom, band.top, band.bottom)
-    if (
-      reached.first !== saved.first ||
-      reached.end !== saved.end ||
-      reached.first >= reached.end
-    )
-      return false
-    if (
-      this.edges?.doc !== view.state.doc ||
-      this.edges.first !== reached.first ||
-      this.edges.end !== reached.end
-    ) {
-      const edges = windowEdges(view, reached.first, reached.end)
-      if (!edges) return false
-      this.edges = {
-        doc: view.state.doc,
-        first: reached.first,
-        end: reached.end,
-        ...edges,
-      }
-    }
-    const { from, to, empty } = view.state.selection
-    if (
-      empty ||
-      saved.from > this.edges.from ||
-      saved.to < this.edges.to ||
-      from > this.edges.from ||
-      to < this.edges.to
-    )
-      return false
-    this.coverage = { ...saved, from, to }
-    return true
   }
 
   private render(): Range[] {
@@ -337,13 +254,6 @@ export class SelectionLayer {
     const pieces: Piece[] = []
     const fallback: Range[] = []
     const reached = blocksReaching(this.view.dom, visibleTop, visibleBottom)
-    this.coverage = {
-      doc: this.view.state.doc,
-      first: reached.first,
-      end: reached.end,
-      from: this.view.state.selection.from,
-      to: this.view.state.selection.to,
-    }
     for (const selected of this.ranges) {
       const range = clipTo(selected, this.view.dom, reached)
       if (!range) continue
