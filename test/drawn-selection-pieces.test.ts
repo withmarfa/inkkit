@@ -21,7 +21,8 @@ test('a range reads only the text it covers, wherever it starts in the document'
   const range = window.document.createRange()
   range.setStart(texts[300]!, 2)
   range.setEnd(texts[305]!, 4)
-  const spy = vi.spyOn(Range.prototype, 'intersectsNode')
+  const spy = vi.spyOn(Range.prototype, 'comparePoint')
+  const walked = vi.spyOn(TreeWalker.prototype, 'nextNode')
   const pieces = [...textPieces(range)].map((piece) => piece.toString())
   expect(pieces).toEqual([
     'ock 300',
@@ -31,8 +32,10 @@ test('a range reads only the text it covers, wherever it starts in the document'
     'Block 304',
     'Bloc',
   ])
-  // The walk does not pass the 300 text nodes before the range.
-  expect(spy.mock.calls.length).toBeLessThanOrEqual(pieces.length + 1)
+  // The walk passes neither the 300 text nodes before the range nor any after it, and compares no positions.
+  expect(spy).not.toHaveBeenCalled()
+  expect(walked.mock.calls.length).toBeLessThanOrEqual(pieces.length)
+  walked.mockRestore()
   spy.mockRestore()
   root.remove()
 })
@@ -46,7 +49,7 @@ test('a range that starts between two children does not read the text before the
   expect([...textPieces(range)].map((piece) => piece.toString())).toEqual(
     texts.slice(300, 303).map((text) => text.data),
   )
-  expect(spy.mock.calls.length).toBeLessThanOrEqual(5)
+  expect(spy).not.toHaveBeenCalled()
   spy.mockRestore()
   root.remove()
 })
@@ -72,5 +75,38 @@ test('a range inside one text node yields itself', () => {
   expect([...textPieces(range)].map((piece) => piece.toString())).toEqual([
     'loc',
   ])
+  root.remove()
+})
+
+test('a range ending at an element stops at the last text before that point', () => {
+  const { root, texts } = document(30)
+  const range = window.document.createRange()
+  range.setStart(texts[3]!, 2)
+  range.setEnd(root.children[6]!, 0)
+  expect([...textPieces(range)].map((piece) => piece.toString())).toEqual([
+    'ock 3',
+    'Block 4',
+    'Block 5',
+  ])
+  range.setEnd(root.children[6]!, 1)
+  expect([...textPieces(range)].map((piece) => piece.toString()).at(-1)).toBe(
+    'Block 6',
+  )
+  root.remove()
+})
+
+test('a range holding no text yields nothing and does not walk on', () => {
+  const { root } = document(400)
+  const range = window.document.createRange()
+  range.setStart(root, 10)
+  range.setEnd(root, 10)
+  const walked = vi.spyOn(TreeWalker.prototype, 'nextNode')
+  expect([...textPieces(range)]).toEqual([])
+  const between = window.document.createRange()
+  between.setStart(root.children[11]!.lastChild!, 8)
+  between.setEnd(root.children[12]!.firstChild!, 0)
+  expect([...textPieces(between)]).toEqual([])
+  expect(walked.mock.calls.length).toBeLessThanOrEqual(3)
+  walked.mockRestore()
   root.remove()
 })
