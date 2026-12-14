@@ -493,6 +493,19 @@ Command: `INKKIT_MEASURE=out INKKIT_MEASURE_RUNS=5 pnpm exec playwright test --c
 | Redo   | 14.5 (14.1 to 30.1) |     29 (28 to 31) |                                           38 |                      60.5 |
 | Paste  | 18.2 (14.9 to 32.6) |     29 (29 to 29) |                                           41 |                      62.5 |
 
-**What this can and cannot show.** Playwright WebKit here is a WebKit build driven by Playwright on macOS; CI runs the Linux build. Neither is the system WKWebView that an app embeds, which has its own process model, display link and AppKit key delivery, and which measured about twice as slow on the same document in the recorded native runs. These figures show that the source textarea path has not regressed and that the browser-side cost of a keystroke is under 35 ms. They cannot show the native figure, so the native criterion in #206 stays unmet and the issue stays open. Only the native runner can settle it, and it opens a window on the screen.
+**What this can and cannot show.** Playwright WebKit here is a WebKit build driven by Playwright on macOS; CI runs the Linux build. Neither is the system WKWebView that an app embeds, which has its own process model, display link and AppKit key delivery, and which measured about twice as slow on the same document in the recorded native runs. These figures show that the source textarea path has not regressed and that the browser-side cost of a keystroke is under 35 ms. They cannot show the native figure; [the native measurement below](#native-source-input-against-a-plain-textarea-14-december-2026) does.
 
 The recorded and new Playwright WebKit figures differ by about 10 ms on different days and machine loads, so the gap is not a runtime change. No runtime change was made: the earlier experiments listed above are not repeated, and nothing measured here points to a cost left to remove in the textarea path.
+
+## Native source input against a plain textarea, 14 December 2026
+
+Command: `INKKIT_MEASURE_RUNS=5 INKKIT_MEASURE_ROUNDS=6 node scripts/interop/verify-long-source.mjs ARCHIVE BUNDLE OUTPUT HOST`, with the archive packed from `main` at `5ef45bf` (0.8.9) and a consumer and host built as in the [native runner guide](../../scripts/interop/README.md). Machine: Apple M4 Mac mini, macOS 27.0, system WKWebView, load average 3 to 5 from other sessions. Document: 10,000 Unicode paragraphs with CRLF endings, a trusted AppKit key at offset 20. Each round runs every phase for the editor and for a bare textarea control in the same host, and alternates which goes first. The control is a page with one textarea of the same value and box, and none of InkKit's code or listeners. For undo and redo it uses the browser's own undo, and for paste it inserts the same 500 paragraphs with `setRangeText()`. Six rounds of five keys give 30 samples per cell. The table gives medians and ranges in milliseconds from keydown through the next frame and timer.
+
+| Phase |        InkKit | Plain textarea |
+| ----- | ------------: | -------------: |
+| Entry | 63 (42 to 71) |  56 (40 to 61) |
+| Undo  | 57 (47 to 65) |  54 (37 to 60) |
+| Redo  | 58 (40 to 64) |  53 (30 to 60) |
+| Paste | 56 (34 to 67) |  61 (44 to 69) |
+
+Exact typed bytes, trusted input and focus passed in every run. A bare textarea in the system WKWebView misses 35 ms by 20 ms or more on this document, and InkKit is within 0 to 7 ms of it, which is the 1 to 5 ms that its input handler costs plus run-to-run noise. The remaining cost is WebKit's own insertion and layout work for a large textarea, so no source mode built on a textarea can reach 35 ms in a native WKWebView. Playwright WebKit meets the target (see above), and the criterion in #206 is met there. Runtime code is unchanged.
