@@ -4,7 +4,6 @@ import {
   Fragment,
   Slice,
   type Node as ProseNode,
-  type ResolvedPos,
   type Schema,
 } from '@milkdown/kit/prose/model'
 import { TextSelection } from '@milkdown/kit/prose/state'
@@ -16,20 +15,7 @@ import { replacementMarks } from './text-input'
 import { htmlBreakAt } from './hard-break'
 import { imagePlacement } from './image-blocks'
 import { blockDropRange } from './drop-placement'
-
-const containers = ['list_item', 'bullet_list', 'ordered_list', 'blockquote']
-
-function lastInDocument($pos: ResolvedPos): boolean {
-  for (let depth = 0; depth < $pos.depth; depth++) {
-    const node = $pos.node(depth)
-    if (
-      (depth > 0 && !containers.includes(node.type.name)) ||
-      $pos.indexAfter(depth) !== node.childCount
-    )
-      return false
-  }
-  return true
-}
+import { withFinalBreaks } from './paste-final-break'
 
 export function insertPlainText(
   view: EditorView,
@@ -53,28 +39,16 @@ export function insertPlainText(
       return
     }
     const { $to } = view.state.selection
-    const endsParagraph =
-      pasted &&
-      !inHiddenComment &&
-      !isHTML &&
-      lines.length > 1 &&
-      lines[lines.length - 1] === '' &&
-      $to.parent.type === schema.nodes.paragraph &&
-      $to.parentOffset === $to.parent.content.size &&
-      lastInDocument($to)
-    // A line break that ends a paragraph does not survive saving, so at the end of the document the final one starts an empty paragraph.
-    const paragraph = schema.nodes.paragraph!.create(
-      null,
-      endsParagraph ? children.slice(0, -1) : children,
+    const paragraph = new Slice(
+      Fragment.from(schema.nodes.paragraph!.create(null, children)),
+      1,
+      1,
     )
-    const content = endsParagraph
-      ? Fragment.from([paragraph, schema.nodes.paragraph!.create()])
-      : Fragment.from(paragraph)
+    const content =
+      pasted && !inHiddenComment ? withFinalBreaks(paragraph, $to) : paragraph
     const transaction = inHiddenComment
-      ? insertAfterHiddenComment(view.state, content)
-      : view.state.tr
-          .replaceSelection(new Slice(content, 1, 1))
-          .scrollIntoView()
+      ? insertAfterHiddenComment(view.state, content.content)
+      : view.state.tr.replaceSelection(content).scrollIntoView()
     if (!transaction) return
     const isolated = lines.length > 1
     view.dispatch(isolated ? closeHistory(transaction) : transaction)
