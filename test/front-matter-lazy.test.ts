@@ -56,6 +56,7 @@ function compose(view: { dom: HTMLElement }) {
   }
 }
 
+// For a test that asserts nothing happens: there is no state to wait for.
 const settle = async () => {
   for (let turn = 0; turn < 5; turn++)
     await new Promise((resolve) => setTimeout(resolve, 0))
@@ -285,22 +286,22 @@ test('a reader that failed is tried again for a new document and for a new prefe
   try {
     mounted.editor.loadDocument(input(recipe))
     await arrive()
-    expect(mounted.errors).toHaveLength(1)
+    await vi.waitFor(() => expect(mounted.errors).toHaveLength(1))
     expect(seen.requested).toBe(1)
 
     mounted.editor.loadDocument(input(recipe))
-    await settle()
+    await vi.waitFor(() => expect(mounted.errors).toHaveLength(2))
     expect(seen.requested).toBe(2)
-    expect(mounted.errors).toHaveLength(2)
     expect(mounted.card()).toBeNull()
 
     options.fail = false
     mounted.editor.setDisplayPreferences({})
     mounted.editor.setDisplayPreferences({ frontMatter: 'properties' })
-    await settle()
+    await vi.waitFor(() =>
+      expect(mounted.card()?.dataset.state).toBe('properties'),
+    )
     expect(seen.requested).toBe(3)
     expect(mounted.errors).toHaveLength(2)
-    expect(mounted.card()?.dataset.state).toBe('properties')
   } finally {
     await mounted.dispose()
   }
@@ -365,8 +366,9 @@ test('a reader that arrives during a composition outside the block waits for the
     expect(mounted.root.querySelector('.inkkit-literal-markdown')).toBe(dom)
 
     end()
-    await settle()
-    expect(mounted.card()?.dataset.state).toBe('properties')
+    await vi.waitFor(() =>
+      expect(mounted.card()?.dataset.state).toBe('properties'),
+    )
     expect(mounted.keys()).toEqual(['modified', 'tags'])
     expect(mounted.errors).toEqual([])
   } finally {
@@ -384,8 +386,9 @@ test('a composition that ends before anything else happens still draws the card'
     await arrive()
     expect(mounted.card()).toBeNull()
     end()
-    await settle()
-    expect(mounted.card()?.dataset.state).toBe('properties')
+    await vi.waitFor(() =>
+      expect(mounted.card()?.dataset.state).toBe('properties'),
+    )
   } finally {
     await mounted.dispose()
   }
