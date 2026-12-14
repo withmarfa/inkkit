@@ -4,6 +4,7 @@ import {
   type Node as ProseNode,
   type ResolvedPos,
 } from '@milkdown/kit/prose/model'
+import { htmlBreakAt } from './hard-break'
 
 /** True where the paste lands inside a line of text, so a pasted line break is not final. */
 export function insideText($to: ResolvedPos): boolean {
@@ -24,7 +25,8 @@ function endsNote($to: ResolvedPos): boolean {
 
 /**
  * Settles the final line breaks of content about to be inserted before `$to`: those that end the slice's deepest last textblock, plus `extra` from the pasted text,
- * become one empty paragraph each, after that textblock, where the paste ends the note, and nothing anywhere else.
+ * become one empty paragraph each, after that textblock, where the paste ends the note, and stay hard breaks, as typed text leaves them, where another block follows.
+ * A heading or table cell keeps them too, since it cannot hold an empty paragraph after its text.
  */
 export function withFinalBreaks(
   slice: Slice,
@@ -32,11 +34,24 @@ export function withFinalBreaks(
   extra = 0,
 ): Slice {
   if (insideText($to)) return slice
-  const paragraph = $to.doc.type.schema.nodes.paragraph!
+  const { schema } = $to.doc.type
+  const paragraph = schema.nodes.paragraph!
   const keeps = endsNote($to)
+  const pending =
+    !keeps || ($to.parent.isTextblock && $to.parent.type !== paragraph)
   let changed = false
   let openEnd = slice.openEnd
   let openStart = slice.openStart
+  const grow = (
+    children: Fragment,
+    last: ProseNode | null | undefined,
+    content: Fragment,
+  ) => {
+    if (last)
+      return children.replaceChild(children.childCount - 1, last.copy(content))
+    openStart = openEnd = $to.parent.isTextblock ? 1 : 0
+    return children.append(Fragment.from(paragraph.create(null, content)))
+  }
   const settle = (children: Fragment, depth: number): Fragment => {
     const last = children.lastChild
     if (last && !last.isTextblock) {
@@ -52,7 +67,7 @@ export function withFinalBreaks(
       depth === 0
         ? Math.max(
             extra,
-            last?.type === paragraph && !last.content.size ? 1 : 0,
+            !pending && last?.type === paragraph && !last.content.size ? 1 : 0,
           )
         : 0
     while (content.lastChild?.type.name === 'hardbreak') {
@@ -61,6 +76,12 @@ export function withFinalBreaks(
     }
     if (!count) return children
     changed = true
+    if (pending) {
+      const added = Array.from({ length: count }, () =>
+        schema.nodes.hardbreak!.create({ isHTML: htmlBreakAt($to) }),
+      )
+      return grow(children, last, content.append(Fragment.fromArray(added)))
+    }
     const blanks = keeps
       ? Array.from({ length: count }, () => paragraph.create())
       : []
