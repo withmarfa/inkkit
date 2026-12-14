@@ -172,3 +172,25 @@ test('local text validation cannot hide a newly resolved shortcut reference', as
     )
   })
 })
+
+test('a note of 1,500 block quotes and callouts keeps its bytes when loaded and edited', async () => {
+  const source =
+    Array.from(
+      { length: 1500 },
+      (_, index) =>
+        [
+          `> Quote ${index}\n> > Inner ${index}\n`,
+          `> [!note] Title ${index}\n> Body ${index}\n`,
+          `> Lazy ${index}\ncontinued\n`,
+        ][index % 3],
+    ).join('\n') + '\n'
+  await withEditor(source, (editor) => {
+    const view = editor.ctx.get(editorViewCtx)
+    const preservation = new Preservation(editor.ctx, source)
+    expect(preservation.serialize(view.state.doc)).toBe(source)
+    view.dispatch(view.state.tr.insertText('First ', 2))
+    expect(preservation.serialize(view.state.doc)).toBe(
+      source.replace('Quote 0', 'First Quote 0'),
+    )
+  })
+}, 15_000)

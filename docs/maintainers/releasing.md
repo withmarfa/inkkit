@@ -9,7 +9,10 @@ Pushing a `v*` tag starts `.github/workflows/release.yml`. It publishes only whe
 1. The tag is `v` followed by the `version` in `package.json`.
 2. The tagged commit is on `main` (its tip or an ancestor), or is exactly the tip of the explicit `release/<version>` maintenance branch matching `package.json`. A tag on an unmerged feature branch, a different version's maintenance branch, or an obsolete maintenance candidate fails.
 3. The whole CI workflow runs on the tagged commit with every lane switched on, whatever the tag changed: formatting, `pnpm check`, the built-playground check, the playground and Swift lanes, and the whole browser suite in Chromium and WebKit. The browser lane runs in Chromium and WebKit on every pull request that changes what the browser suites read. A release additionally opens the packed-consumer pages in both engines, where a pull request uses Chromium only. The [CI policy](development.md#ci-policy) lists the lanes.
-4. The publish job publishes the `package-candidate` archive that the CI `check` job packed and tested, through npm trusted publishing.
+4. The `native` job (`.github/workflows/native.yml`) builds the consumer from that same `package-candidate` archive and runs it in a real `WKWebView` on a GitHub-hosted macOS runner: the `core` and `host-controls` groups, `core` against the core-entry consumer, and the `native-editing` probes. The hosted runner skips `host-code-language-keyboard`, which sees no trusted Down arrow keydown there but passes on a desktop; run it locally when that menu changes. A failed scenario fails the job and blocks publishing. Its `native-evidence` artifact keeps the results for 14 days. The [native runner](../../scripts/interop/README.md) lists the groups.
+5. The publish job publishes the `package-candidate` archive that the CI `check` job packed and tested, through npm trusted publishing.
+
+To run the native job by hand, dispatch CI (`gh workflow run ci.yml --ref <branch>`), then dispatch Native with the CI run's id (`gh workflow run native.yml --ref <branch> -f run-id=<id>`).
 
 These checks live in the tagged commit's own `release.yml`, and two settings outside the workflow add to them:
 
