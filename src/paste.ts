@@ -1144,7 +1144,6 @@ function withTrailingBreaks(
   return new Slice(content, last ? slice.openStart : 1, 0)
 }
 
-// Pasted HTML that ends in line breaks follows the same rule as pasted text.
 function withHtmlFinalBreaks(
   slice: Slice,
   schema: Schema,

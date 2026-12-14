@@ -18,7 +18,6 @@ function endsNote($to: ResolvedPos): boolean {
     )
 }
 
-/** The empty paragraphs that the final line breaks of a paste ending at `$to` leave: one each at the end of the note, none anywhere else. */
 export function finalBreakBlocks(
   schema: Schema,
   count: number,
