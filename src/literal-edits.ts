@@ -47,11 +47,11 @@ function joinsFrontMatter(state: EditorState, forward: boolean): boolean {
   )
 }
 
-// A line ending at the end of a literal block is not something Markdown can hold there, so Enter starts an empty paragraph after it, or before it from its first character, except before front matter.
 export const literalKeys = $prose(() =>
   keymap({
     Delete: (state) => joinsFrontMatter(state, true),
     Backspace: (state) => joinsFrontMatter(state, false),
+    // A line ending at the end of a literal block is not something Markdown can hold there, so Enter starts an empty paragraph after it, or before it from its first character, except before front matter.
     Enter: (state, dispatch) => {
       const { $head, empty } = state.selection
       if (!empty || !isLiteral($head.parent)) return false
