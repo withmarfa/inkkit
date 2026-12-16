@@ -664,7 +664,7 @@ const preservingSoftBreaks = $remark(
   },
 )
 
-// Dropped from the preset: inline links (references keep their authored form), HTML, the break plugins replaced below, InkKit's own code-block rule for typed fences, and the heading ID plugin, whose second transaction per heading edit would count as two revisions, and the list order plugin, replaced by `listOrder` (preset-commonmark 7.22.3).
+// Dropped from the preset: inline links (references keep their authored form), HTML, the break plugins replaced below, InkKit's own code-block rule for typed fences, the list order plugin (replaced by `listOrder`), and the heading ID plugin, whose second transaction per heading edit would count as two revisions (preset-commonmark 7.22.3).
 const commonmarkWithLiteralReferences = commonmark.filter(
   (plugin) =>
     !remarkInlineLinkPlugin.includes(plugin) &&
