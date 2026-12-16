@@ -181,7 +181,7 @@ export function paragraphAfter(
     const raw = source.slice(begin, split.position!.end.offset)
     const read = decodedOffsets(raw, true)
     if (!read) return undefined
-    // A line ending keeps its own bytes in a text value.
+    // mdast-util-from-markdown 2.1 keeps a line ending's own bytes in a text value, where decodedOffsets reads LF.
     let value = ''
     for (let unit = 0; unit < read.decoded.length; unit++)
       value +=

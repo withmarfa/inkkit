@@ -90,7 +90,7 @@ export class LoadedSource {
         header &&
         first?.type === 'paragraph' &&
         first.position?.end.offset === node.position?.end.offset
-          ? paragraphAfter(structuredClone(first), body, header)
+          ? paragraphAfter(first, body, header)
           : undefined
       for (const [index, node] of tree.children.entries()) {
         let start = node.position?.start.offset
