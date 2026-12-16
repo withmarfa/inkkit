@@ -3,7 +3,14 @@ import { $node, $remark } from '@milkdown/kit/utils'
 import type { Node as ProseNode } from '@milkdown/kit/prose/model'
 import { editorLabels } from './labels'
 import { linkedSpans } from './linked-syntax'
-import type { Root, RootContent, Literal, Nodes, Paragraph } from 'mdast'
+import type {
+  Root,
+  RootContent,
+  Literal,
+  Nodes,
+  Paragraph,
+  PhrasingContent,
+} from 'mdast'
 import {
   commentSource,
   literalCommentSpans,
@@ -155,33 +162,53 @@ function containsUnsupportedLinked(node: Nodes, source: string): boolean {
   return false
 }
 
+const lineEnding = /\r\n|\n|\r/g
+const countLines = (text: string) => text.match(lineEnding)?.length ?? 0
+
+// A line that opens a block only after a blank line, or that indents, so after the front matter it is not an ordinary paragraph.
+const opensBlockAfterBlank =
+  /^(?: {0,3}\t| {4}| {0,3}(?:[*+-]|\d{1,9}[.)])[ \t]*(?:\r?\n|$)| {0,3}(?!0*1[.)])\d{1,9}[.)](?:[ \t]|$)| {0,3}\[[^\]\r\n]*\]:)/
+
+// The part of a paragraph after `at`, or undefined when it cannot be cut exactly.
 function paragraphAfter(
   node: Paragraph,
   source: string,
   at: number,
 ): Paragraph | undefined {
+  if (opensBlockAfterBlank.test(source.slice(at))) return undefined
   const index = node.children.findIndex(
     (child) => (child.position?.end.offset ?? 0) > at,
   )
   const split = node.children[index]
   const from = split?.position?.start.offset
-  if (split?.type !== 'text' || from == null || from > at) return undefined
-  const lineEnding = /\r\n|\n|\r/g
-  const skip = source.slice(from, at).match(lineEnding)?.length ?? 0
-  const ends = [...split.value.matchAll(lineEnding)]
-  if (ends.length < skip) return undefined
-  const cut = skip ? ends[skip - 1]!.index + ends[skip - 1]![0].length : 0
+  const to = split?.position?.end.offset
+  if (!split || from == null || to == null || from > at) return undefined
   const start = { line: 1, column: 1, offset: at }
+  let first: PhrasingContent = split
+  if (from < at) {
+    if (split.type !== 'text') return undefined
+    const ends = [...split.value.matchAll(lineEnding)]
+    const body = source.slice(at, to)
+    // A character reference can decode to a line break, so only a cut that counts the same line endings in the source and the value is exact.
+    const skip = body.includes('&')
+      ? countLines(source.slice(from, at))
+      : ends.length - countLines(body)
+    if (
+      skip < 1 ||
+      skip > ends.length ||
+      (body.includes('&') && ends.length !== countLines(source.slice(from, to)))
+    )
+      return undefined
+    const last = ends[skip - 1]!
+    first = {
+      ...split,
+      value: split.value.slice(last.index + last[0].length),
+      position: { ...split.position!, start },
+    }
+  }
   return {
     ...node,
-    children: [
-      {
-        ...split,
-        value: split.value.slice(cut),
-        position: { ...split.position!, start },
-      },
-      ...node.children.slice(index + 1),
-    ],
+    children: [first, ...node.children.slice(index + 1)],
     position: { ...node.position!, start },
   }
 }

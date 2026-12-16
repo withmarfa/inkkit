@@ -10,6 +10,7 @@ import {
   Plugin,
   PluginKey,
   TextSelection,
+  type EditorState,
   type Transaction,
 } from '@milkdown/kit/prose/state'
 import { $prose } from '@milkdown/kit/utils'
@@ -21,9 +22,36 @@ import { literalSource } from './literals'
 
 const isLiteral = (node: ProseNode) => node.type.name === 'literal_markdown'
 
+const isFrontMatter = (node: ProseNode | null | undefined, pos: number) =>
+  pos === 0 &&
+  node != null &&
+  isLiteral(node) &&
+  /^\uFEFF?(?:---|\+\+\+)/.test(node.textContent)
+
+// Joining a block onto front matter's closing delimiter would make the delimiter line no longer its own line.
+function joinsFrontMatter(state: EditorState, forward: boolean): boolean {
+  const { $head, empty } = state.selection
+  if (!empty || $head.depth !== 1) return false
+  const index = $head.index(0)
+  if (forward)
+    return (
+      $head.parentOffset === $head.parent.content.size &&
+      isFrontMatter($head.parent, $head.before()) &&
+      (state.doc.maybeChild(index + 1)?.content.size ?? 0) > 0
+    )
+  return (
+    index === 1 &&
+    $head.parentOffset === 0 &&
+    $head.parent.content.size > 0 &&
+    isFrontMatter(state.doc.firstChild, 0)
+  )
+}
+
 // A line ending at the end of a literal block is not something Markdown can hold there, so Enter starts an empty paragraph after it, or before it from its first character, except before front matter.
-export const literalEnter = $prose(() =>
+export const literalKeys = $prose(() =>
   keymap({
+    Delete: (state) => joinsFrontMatter(state, true),
+    Backspace: (state) => joinsFrontMatter(state, false),
     Enter: (state, dispatch) => {
       const { $head, empty } = state.selection
       if (!empty || !isLiteral($head.parent)) return false
@@ -31,11 +59,7 @@ export const literalEnter = $prose(() =>
         return exitCode(state, dispatch)
       if ($head.parentOffset !== 0) return false
       // Front matter is only front matter at the very start of the note.
-      if (
-        $head.before() === 0 &&
-        /^\uFEFF?(?:---|\+\+\+)/.test($head.parent.textContent)
-      )
-        return true
+      if (isFrontMatter($head.parent, $head.before())) return true
       dispatch?.(
         state.tr.insert($head.before(), state.schema.nodes.paragraph!.create()),
       )

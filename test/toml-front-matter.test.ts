@@ -3,11 +3,13 @@ import { editorViewCtx, parserCtx } from '@milkdown/kit/core'
 import { TextSelection } from '@milkdown/kit/prose/state'
 import type { EditorView } from '@milkdown/kit/prose/view'
 import { InkKitEditor, type KeyInput } from '../src/core'
+import { sourceFrontmatter } from '../src/literals'
 import { semanticSignature } from '../src/preserve'
 import { ctxOf } from './editor-access'
 
 const front = '+++\ntitle = "x"\n+++\n'
 const unicode = '+++\ntitle = "Café 日本"\n+++\n'
+const yaml = '---\ntitle: x\n---\n'
 
 const sources: [string, string][] = [
   ['text on the next line', `${front}Text\n`],
@@ -25,6 +27,22 @@ const sources: [string, string][] = [
     '+++\ntitle = *a* &amp; b\n+++\nText\n',
   ],
   ['no trailing newline', `${front}Text`],
+  [
+    'a line break from a character reference in the header',
+    '+++\ntitle = a&#10;b\n+++\nText\n',
+  ],
+  [
+    'a carriage return from a character reference in the header',
+    '+++\r\ntitle = a&#13;b\r\n+++\r\nText\r\n',
+  ],
+  ['a named line break in the header', '+++\ntitle = a&NewLine;b\n+++\nText\n'],
+  [
+    'a character reference in the header and several lines of text',
+    '+++\ntitle = a&#10;b\n+++\nText *more*\nNext\n',
+  ],
+  ['a bare URL', `${front}http://a.com text\n`],
+  ['inline HTML', `${front}<span>x</span> text\n`],
+  ['a comment', `${front}%%c%% Text\n`],
 ]
 
 const presses: { name: string; at: 'end' | 'start'; input: KeyInput }[] = [
@@ -119,13 +137,8 @@ for (const [name, source] of sources)
           semanticSignature(view.state.doc),
         )
         const lead = source.startsWith('﻿') ? '﻿' : ''
-        const header = source.includes('Café')
-          ? unicode
-          : source.includes('*a*')
-            ? '+++\ntitle = *a* &amp; b\n+++\n'
-            : front
-        const eol = source.includes('\r\n') ? '\r\n' : '\n'
-        expect(saved.startsWith(lead + header.replaceAll('\n', eol))).toBe(true)
+        const header = sourceFrontmatter(source.replace('\uFEFF', ''))!
+        expect(saved.startsWith(lead + header)).toBe(true)
         load(editor, saved)
         expect(editor.snapshot().text).toBe(saved)
 
@@ -154,5 +167,86 @@ test('typing in the text after TOML front matter changes only that text', async 
     view.dispatch(view.state.tr.insertText('!', edge(view, 'start') + 4))
     expect(errors).toEqual([])
     expect(editor.snapshot().text).toBe(source.replace('Text', 'Text!'))
+  })
+})
+
+test.each([
+  ['a tab', `${front}\tText\n`],
+  ['four spaces', `${front}    code\n`],
+  ['an ordered list that cannot interrupt a paragraph', `${front}2. a\n`],
+  ['an empty ordered item', `${front}1.\n`],
+  ['a reference definition', `${front}[ref]: /url\n`],
+  ['CRLF and a tab', `${front}\tText\n`.replaceAll('\n', '\r\n')],
+])(
+  'typing in text that opens with %s keeps its first line',
+  async (_name, source) => {
+    await withEditor((editor, errors) => {
+      load(editor, source)
+      expect(editor.snapshot().text).toBe(source)
+      const view = ctxOf(editor).get(editorViewCtx)
+      view.dispatch(
+        view.state.tr.insertText('!', view.state.doc.content.size - 1),
+      )
+      expect(errors).toEqual([])
+      const eol = source.includes('\r\n') ? '\r\n' : '\n'
+      expect(editor.snapshot().text).toBe(
+        source.slice(0, -eol.length) + '!' + eol,
+      )
+    })
+  },
+)
+
+test.each([
+  ['an image', '![a](b.png) text\n'],
+  ['a wiki link', '[[a]] text\n'],
+  ['plain text', 'Text\n'],
+  ['a heading', '# Head\n'],
+  ['a code block', '```\nx\n```\n'],
+  ['a bare URL', 'http://a.com text\n'],
+])(
+  'Delete and Backspace beside front matter and %s never break the closing delimiter',
+  async (_name, body) => {
+    for (const head of [front, yaml, front.replaceAll('\n', '\r\n')])
+      for (const press of presses.filter((entry) =>
+        /Delete|Backspace/.test(entry.name),
+      )) {
+        const source =
+          head + (head.includes('\r') ? body.replaceAll('\n', '\r\n') : body)
+        await withEditor((editor, errors) => {
+          load(editor, source)
+          const view = ctxOf(editor).get(editorViewCtx)
+          view.dispatch(
+            view.state.tr.setSelection(
+              TextSelection.create(view.state.doc, edge(view, press.at)),
+            ),
+          )
+          const before = ctxOf(editor).get(editorViewCtx).state.doc.toString()
+          try {
+            editor.keyDown(press.input, editor.snapshot().generation)
+          } catch {
+            // A refusal changes nothing.
+          }
+          const saved = editor.snapshot().text
+          if (errors.length) expect(saved).toBe(source)
+          expect(sourceFrontmatter(saved)).toBe(head)
+          expect(before).toBeTruthy()
+          load(editor, saved)
+          expect(editor.snapshot().text).toBe(saved)
+        })
+      }
+  },
+)
+
+test('typing after a header and text that both hold character references changes only that text', async () => {
+  await withEditor((editor, errors) => {
+    const source = '+++\ntitle = a&#10;b\n+++\nText &amp; more\n'
+    load(editor, source)
+    expect(editor.snapshot().text).toBe(source)
+    const view = ctxOf(editor).get(editorViewCtx)
+    view.dispatch(
+      view.state.tr.insertText('!', view.state.doc.content.size - 1),
+    )
+    expect(errors).toEqual([])
+    expect(editor.snapshot().text).toBe(source.replace('more', 'more!'))
   })
 })
