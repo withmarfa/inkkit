@@ -1,5 +1,16 @@
 const openable = new Set(['http', 'https', 'mailto', 'tel'])
 
+const asciiSpace = ' \t\n\f\r'
+
+// Not `trim()`, which also strips Unicode spaces that a browser keeps in an address.
+export function trimAsciiSpace(value: string): string {
+  let start = 0
+  let end = value.length
+  while (start < end && asciiSpace.includes(value[start]!)) start++
+  while (end > start && asciiSpace.includes(value[end - 1]!)) end--
+  return value.slice(start, end)
+}
+
 // A colon ends a scheme only before `//` or after `mailto` and `tel`, so `example.com:8080` is a host and port.
 const schemePrefix = /^(?:[a-z][a-z0-9+.-]*:\/\/|(?:mailto|tel):)/i
 
@@ -28,7 +39,7 @@ export function normalizeLinkAddress(input: string): string | undefined {
 
 /** Whether a host may open `address`: only `http`, `https`, `mailto` and `tel` qualify, in any letter case; no scheme, an unknown one such as `javascript:` or `file:`, or a control character does not. */
 export function canOpenLink(address: string): boolean {
-  const text = address.replace(/^[ \t\n\f\r]+|[ \t\n\f\r]+$/g, '')
+  const text = trimAsciiSpace(address)
   if (/[\u0000-\u001f\u007f]/.test(text)) return false
   const colon = text.search(/[:/?#\\]|$/)
   return text[colon] === ':' && openable.has(text.slice(0, colon).toLowerCase())

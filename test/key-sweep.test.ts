@@ -96,7 +96,6 @@ const alone: Shape[] = [
   {
     name: 'headings in lists',
     markdown: '- # H\n  text\n- ## I\n\n  more\n- B\n',
-    known: { issue: 641, refused: /^at \d+: Enter: / },
   },
   {
     name: 'preserved Markdown blocks',
@@ -139,10 +138,6 @@ const hosts: Record<string, (inner: string) => string> = {
 const nestedIn = (host: string, names: string[]): Shape => ({
   name: `${names.join(' and ')} in a ${host}`,
   markdown: hosts[host]!(names.map((n) => kinds[n]!).join('\n')),
-  ...(host === 'tight list' &&
-    names.includes('heading') && {
-      known: { issue: 641, refused: /^at \d+: Enter: / },
-    }),
 })
 
 const nested: Shape[] = Object.keys(hosts).flatMap((host) => [

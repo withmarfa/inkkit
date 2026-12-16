@@ -1,4 +1,5 @@
 import { Plugin, PluginKey, type EditorState } from '@milkdown/kit/prose/state'
+import type { Node as ProseNode } from '@milkdown/kit/prose/model'
 import { Decoration, DecorationSet } from '@milkdown/kit/prose/view'
 import { $prose } from '@milkdown/kit/utils'
 import { editorLabels } from './labels'
@@ -34,39 +35,42 @@ function copyButton(
 }
 
 export function codeCopyPlugin(onCopy: (text: string) => void) {
-  return $prose(
-    (ctx) =>
-      new Plugin({
-        key: new PluginKey('codeCopy'),
-        props: {
-          decorations(state: EditorState) {
-            const widgets: Decoration[] = []
-            state.doc.descendants((node, pos) => {
-              if (node.type.name !== 'code_block') return true
-              widgets.push(
-                Decoration.widget(
-                  pos + 1,
-                  (view, getPos) =>
-                    copyButton(onCopy, editorLabels(ctx).copyCode, () => {
-                      const at = getPos()
-                      return at == null
-                        ? ''
-                        : (view.state.doc.nodeAt(at - 1)?.textContent ?? '')
-                    }),
-                  {
-                    side: -1,
-                    key: 'copy',
-                    ignoreSelection: true,
-                  },
-                ),
-              )
-              return false
-            })
-            return DecorationSet.create(state.doc, widgets)
-          },
-        },
-      }),
-  )
+  return $prose((ctx) => {
+    const key = new PluginKey<DecorationSet>('codeCopy')
+    const label = () => editorLabels(ctx).copyCode
+    const build = (doc: ProseNode) => {
+      const widgets: Decoration[] = []
+      doc.descendants((node, pos) => {
+        if (node.type.name !== 'code_block') return true
+        widgets.push(
+          Decoration.widget(
+            pos + 1,
+            (view, getPos) =>
+              copyButton(onCopy, label(), () => {
+                const at = getPos()
+                return at == null
+                  ? ''
+                  : (view.state.doc.nodeAt(at - 1)?.textContent ?? '')
+              }),
+            { side: -1, key: 'copy', ignoreSelection: true },
+          ),
+        )
+        return false
+      })
+      return DecorationSet.create(doc, widgets)
+    }
+    return new Plugin<DecorationSet>({
+      key,
+      state: {
+        init: (_config, state) => build(state.doc),
+        apply: (tr, set, _previous, state) =>
+          tr.docChanged ? build(state.doc) : set,
+      },
+      props: {
+        decorations: (state: EditorState) => key.getState(state),
+      },
+    })
+  })
 }
 
 export const placeholderPlugin = $prose(

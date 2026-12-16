@@ -1,6 +1,7 @@
 import type { Ctx } from '@milkdown/kit/ctx'
 import { $ctx } from '@milkdown/kit/utils'
 import { invalidArgument } from './errors'
+import { trimAsciiSpace } from './link-address'
 
 // Each opens a mail, phone or web destination and runs no code.
 const linkSchemes = new Set(['http', 'https', 'mailto', 'tel'])
@@ -14,7 +15,7 @@ export function isSafeLinkTarget(
   value: string,
   extra: ReadonlySet<string> = noSchemes,
 ): boolean {
-  const target = value.replace(/^[ \t\n\f\r]+|[ \t\n\f\r]+$/g, '')
+  const target = trimAsciiSpace(value)
   if (/[\u0000-\u001f\u007f]/.test(target)) return false
   const head = target.slice(0, target.search(/[/?#\\]|$/))
   const colon = head.indexOf(':')

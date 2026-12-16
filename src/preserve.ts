@@ -27,6 +27,25 @@ export { crossCheck, preservationWork } from './preserve-parse'
 export { PreservationError } from './preserve-error'
 export { semanticSignature } from './preserve-shape'
 
+// Whether an item is spread is only the blank lines its source holds, so an edit that splits an item can leave the stored value differing from what the kept source reads as.
+function withSpreadOf(node: ProseNode, other: ProseNode): ProseNode {
+  if (
+    node.isTextblock ||
+    node.type !== other.type ||
+    node.childCount !== other.childCount
+  )
+    return node
+  const children: ProseNode[] = []
+  node.forEach((child, _offset, at) =>
+    children.push(withSpreadOf(child, other.child(at))),
+  )
+  const attrs =
+    node.type.name === 'list_item'
+      ? { ...node.attrs, spread: other.attrs.spread }
+      : node.attrs
+  return node.type.create(attrs, children, node.marks)
+}
+
 export class Preservation {
   private static readonly recent = new WeakMap<Ctx, Preservation>()
   private readonly loaded: LoadedSource
@@ -194,7 +213,8 @@ export class Preservation {
     // Parsing may normalize loose-list spacing, so compare both sources after that same normalization.
     return (
       actual === normalized(canonical) ||
-      actual === normalized(write(this.ctx, parseDoc(this.ctx, canonical)))
+      actual === normalized(write(this.ctx, parseDoc(this.ctx, canonical))) ||
+      actual === normalized(write(this.ctx, withSpreadOf(doc, reopened)))
     )
   }
 
