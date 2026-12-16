@@ -552,26 +552,25 @@ export function mermaidPreview(
           const widgets: Decoration[] = []
           const blocks = blocksKey.getState(state)?.blocks ?? []
           const { from, to } = state.selection
-          state.doc.descendants((node, pos) => {
-            if (!isMermaid(node)) return true
+          for (const tracked of blocks) {
+            const pos = tracked.pos
+            const node = state.doc.nodeAt(pos)
+            if (!node) continue
             const source = node.textContent
-            const tracked = blocks.find((block) => block.pos === pos)
-            const blockId = tracked?.id
-            if (tracked) {
-              // Hidden code must not hold the caret, so it shows while the selection is inside it.
-              const end = pos + node.nodeSize
-              const shown =
-                tracked.display === 'diagram' &&
-                ((from > pos && from < end) || (to > pos && to < end))
-                  ? 'both'
-                  : tracked.display
-              widgets.push(
-                Decoration.node(pos, pos + node.nodeSize, {
-                  class: `${display.menu ? 'inkkit-diagram-block ' : ''}inkkit-diagram-view-${shown}`,
-                }),
-              )
-            }
-            if (tracked && display.menu)
+            const blockId = tracked.id
+            // Hidden code must not hold the caret, so it shows while the selection is inside it.
+            const end = pos + node.nodeSize
+            const shown =
+              tracked.display === 'diagram' &&
+              ((from > pos && from < end) || (to > pos && to < end))
+                ? 'both'
+                : tracked.display
+            widgets.push(
+              Decoration.node(pos, pos + node.nodeSize, {
+                class: `${display.menu ? 'inkkit-diagram-block ' : ''}inkkit-diagram-view-${shown}`,
+              }),
+            )
+            if (display.menu)
               widgets.push(
                 Decoration.widget(
                   pos + 1,
@@ -686,8 +685,7 @@ export function mermaidPreview(
                 },
               ),
             )
-            return false
-          })
+          }
           return DecorationSet.create(state.doc, widgets)
         },
       },
