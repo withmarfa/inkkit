@@ -17,6 +17,7 @@ import {
 import { retainSplit, liftedSource } from './preserve-containers'
 import { parseDoc, parseTree, write, blockForm } from './preserve-parse'
 import { savingDocument } from './plain-brackets'
+import { paragraphAfter, sourceFrontmatter } from './literals'
 import {
   sourceRange,
   definitionLabel,
@@ -81,6 +82,22 @@ export class LoadedSource {
           node,
         ]),
       )
+      // The paragraph cut after TOML front matter exists only after transforms, whose inline children carry no positions, so it is cut again from the raw tree.
+      const header = sourceFrontmatter(body)?.length
+      // CommonMark can split the header into blocks, so the raw paragraph is the one that runs through its end.
+      const spanning = header
+        ? rawTree.children.find(
+            (node) =>
+              node.position!.start.offset! < header &&
+              node.position!.end.offset! > header,
+          )
+        : undefined
+      const cut = (node: Root['children'][number]) =>
+        node.type === 'paragraph' &&
+        spanning?.type === 'paragraph' &&
+        spanning.position?.end.offset === node.position?.end.offset
+          ? paragraphAfter(spanning, body, header!)
+          : undefined
       for (const [index, node] of tree.children.entries()) {
         let start = node.position?.start.offset
         const end = node.position?.end.offset
@@ -109,7 +126,9 @@ export class LoadedSource {
         if (own) this.forms.set(this.baseline.child(index), blockText)
         const ast = (positions.get(
           `${node.position?.start.offset}:${node.position?.end.offset}`,
-        ) ?? node) as unknown as SourceNode
+        ) ??
+          cut(node) ??
+          node) as unknown as SourceNode
         if (
           parsed.childCount === 1 &&
           parsed.firstChild!.type.name === 'literal_markdown'

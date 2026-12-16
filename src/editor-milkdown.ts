@@ -58,7 +58,7 @@ import { visibleClipboard } from './clipboard'
 import { highlightKeymap } from './inline-highlight'
 import { taskListPlugin } from './tasks'
 import { codeExit } from './code-exit'
-import { literalEnter, literalReread } from './literal-edits'
+import { literalKeys, literalReread } from './literal-edits'
 import { htmlSourceBlocks } from './html-source-blocks'
 import { codeCopyPlugin, placeholderPlugin } from './decorations'
 import { diagramsAvailable, mermaidPreview, type DiagramStore } from './mermaid'
@@ -232,7 +232,7 @@ export async function createMilkdownEditor(
     .use(tableItemBackspace)
     .use(lazyTagEnter)
     .use(calloutEnter)
-    .use(literalEnter)
+    .use(literalKeys)
     .use(codeExit)
     .use(htmlSourceBlocks)
     .use(literalReread)
