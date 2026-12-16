@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest'
 import { canOpenLink, normalizeLinkAddress } from '../src/core'
+import { isSafeLinkTarget } from '../src/link-safety'
 
 test.each([
   ['example.com', 'https://example.com'],
@@ -107,3 +108,22 @@ test.each([
 ])('does not open %j', (address) => {
   expect(canOpenLink(address)).toBe(false)
 })
+
+test('a long run of spaces in an address is read in linear time', () => {
+  const ends = ' \t\n\f\r'.repeat(40_000)
+  const inside = ' '.repeat(200_000)
+  const started = performance.now()
+  expect(canOpenLink(`${ends}https://example.com${ends}`)).toBe(true)
+  expect(canOpenLink(`https:${inside}x`)).toBe(true)
+  expect(isSafeLinkTarget(`a${inside}b`)).toBe(true)
+  expect(isSafeLinkTarget(`${ends}javascript:${inside}x${ends}`)).toBe(false)
+  // A backtracking trim takes seconds on these inputs.
+  expect(performance.now() - started).toBeLessThan(500)
+})
+
+test.each(['\u00a0https://example.com', '\u3000https://example.com'])(
+  'keeps a space other than ASCII white space before the scheme in %j',
+  (address) => {
+    expect(canOpenLink(address)).toBe(false)
+  },
+)
