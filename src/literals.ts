@@ -4,13 +4,7 @@ import type { Node as ProseNode } from '@milkdown/kit/prose/model'
 import { editorLabels } from './labels'
 import { linkedSpans } from './linked-syntax'
 import { decodedOffsets } from './decoded-offsets'
-import type {
-  Root,
-  RootContent,
-  Literal,
-  Nodes,
-  Paragraph,
-} from 'mdast'
+import type { Root, RootContent, Literal, Nodes, Paragraph } from 'mdast'
 import {
   commentSource,
   literalCommentSpans,
