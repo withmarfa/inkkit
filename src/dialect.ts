@@ -1088,6 +1088,22 @@ const breakKeymap = $prose(() =>
   }),
 )
 
+const emptyParagraph = (node: ProseNode | null | undefined) =>
+  node?.type.name === 'paragraph' && node.content.size === 0
+
+function needsBlankLines(item: ProseNode): boolean {
+  for (let at = 0; at < item.childCount; at++) {
+    if (!emptyParagraph(item.child(at))) continue
+    const next = item.maybeChild(at + 1)
+    if (
+      item.maybeChild(at - 1)?.type.name === 'paragraph' ||
+      (next && !next.type.name.endsWith('_list'))
+    )
+      return true
+  }
+  return false
+}
+
 // Written out, the empty first paragraph a block-first item requires would be a spacer `<br />` line.
 const listItems = extendListItemSchemaForTask.extendSchema(
   (previous) => (ctx) => {
@@ -1109,6 +1125,12 @@ const listItems = extendListItemSchemaForTask.extendSchema(
             second.type.name !== imageBlockName
           )
             node = node.copy(node.content.cut(first.nodeSize))
+          // A `<br />` line joins a paragraph before it, and absorbs a block after it other than a list, unless blank lines separate them.
+          if (!node.attrs.spread && needsBlankLines(node))
+            node = node.type.create(
+              { ...node.attrs, spread: true },
+              node.content,
+            )
           schema.toMarkdown.runner(state, node)
         },
       },
