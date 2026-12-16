@@ -1088,6 +1088,19 @@ const breakKeymap = $prose(() =>
   }),
 )
 
+const emptyParagraph = (node: ProseNode) =>
+  node.type.name === 'paragraph' && node.content.size === 0
+
+function needsBlankLines(item: ProseNode): boolean {
+  for (let at = 1; at < item.childCount; at++)
+    if (
+      emptyParagraph(item.child(at)) &&
+      (item.maybeChild(at + 1) || item.child(at - 1).type.name !== 'hr')
+    )
+      return true
+  return false
+}
+
 // Written out, the empty first paragraph a block-first item requires would be a spacer `<br />` line.
 const listItems = extendListItemSchemaForTask.extendSchema(
   (previous) => (ctx) => {
@@ -1109,6 +1122,12 @@ const listItems = extendListItemSchemaForTask.extendSchema(
             second.type.name !== imageBlockName
           )
             node = node.copy(node.content.cut(first.nodeSize))
+          // A `<br />` line is an HTML block that runs to the next blank line: it joins a paragraph before it and absorbs any block after it, a list included once something precedes it, unless blank lines separate them. A first empty paragraph, and a last one after a divider, stay tight spacers.
+          if (!node.attrs.spread && needsBlankLines(node))
+            node = node.type.create(
+              { ...node.attrs, spread: true },
+              node.content,
+            )
           schema.toMarkdown.runner(state, node)
         },
       },
