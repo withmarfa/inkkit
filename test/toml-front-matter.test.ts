@@ -1,4 +1,4 @@
-import { expect, test } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest'
 import { editorViewCtx, parserCtx } from '@milkdown/kit/core'
 import { TextSelection } from '@milkdown/kit/prose/state'
 import type { EditorView } from '@milkdown/kit/prose/view'
@@ -8,42 +8,60 @@ import { semanticSignature } from '../src/preserve'
 import { ctxOf } from './editor-access'
 
 const front = '+++\ntitle = "x"\n+++\n'
-const unicode = '+++\ntitle = "Café 日本"\n+++\n'
 const yaml = '---\ntitle: x\n---\n'
+const crlf = (text: string) => text.replace(/(?<!\r)\n/g, '\r\n')
 
-const sources: [string, string][] = [
-  ['text on the next line', `${front}Text\n`],
-  ['a byte order mark', `﻿${front}Text\n`],
-  ['CRLF line endings', `${front}Text\n`.replaceAll('\n', '\r\n')],
-  ['a byte order mark and CRLF', `﻿${front}Text\n`.replaceAll('\n', '\r\n')],
-  ['Unicode', `${unicode}Café 日本\n`],
-  ['several lines of text', `${front}One\nTwo *three*\nFour\n`],
-  ['text and a later paragraph', `${front}Text\n\nNext\n`],
-  ['a heading on the next line', `${front}# Head\n\nText\n`],
-  ['a list on the next line', `${front}- a\n- b\n`],
-  ['a blank line after the front matter', `${front}\nText\n`],
-  [
-    'emphasis and a character reference in the front matter',
-    '+++\ntitle = *a* &amp; b\n+++\nText\n',
-  ],
-  ['no trailing newline', `${front}Text`],
-  [
-    'a line break from a character reference in the header',
-    '+++\ntitle = a&#10;b\n+++\nText\n',
-  ],
-  [
-    'a carriage return from a character reference in the header',
-    '+++\r\ntitle = a&#13;b\r\n+++\r\nText\r\n',
-  ],
-  ['a named line break in the header', '+++\ntitle = a&NewLine;b\n+++\nText\n'],
-  [
-    'a character reference in the header and several lines of text',
-    '+++\ntitle = a&#10;b\n+++\nText *more*\nNext\n',
-  ],
-  ['a bare URL', `${front}http://a.com text\n`],
-  ['inline HTML', `${front}<span>x</span> text\n`],
-  ['a comment', `${front}%%c%% Text\n`],
+const headers: [string, string][] = [
+  ['a plain header', front],
+  ['a line break reference in the header', '+++\ntitle = a&#10;b\n+++\n'],
+  ['a carriage return reference in the header', '+++\ntitle = a&#13;b\n+++\n'],
+  ['a named line break in the header', '+++\ntitle = a&NewLine;b\n+++\n'],
+  ['a byte order mark', `﻿${front}`],
+  ['CRLF', crlf(front)],
 ]
+
+const bodies: [string, string][] = [
+  ['a trailing space', 'a \nb\n'],
+  ['a spaced asterisk', 'a * b\nc\n'],
+  ['intraword underscores', 'a_b_ c\nd\n'],
+  ['a lone less-than sign', 'x <y\nz\n'],
+  ['trailing spaces on a middle line', 'a\nb   \nc\n'],
+  ['an indented second line', 'a\n  more\n'],
+  ['a tab-indented second line', 'a\n\tmore\n'],
+  ['a character reference', 'x &copy; y\nz\n'],
+  ['an escaped less-than reference', '&lt;b\nc\n'],
+  ['a null character reference', '&#0;x\nb\n'],
+  ['a named line break reference', 'a&Newline;\nb\n'],
+  ['a first line indented three spaces', '   Text\n'],
+  ['indented lines', '  Text\n  more\n'],
+  ['a backslash hard break', 'a\\\nb\n'],
+  ['emphasis across lines', 'one *two\nthree* four\n'],
+  ['a line break tag', 'a<br>b\nc\n'],
+  ['a link', '[x](y) z\nw\n'],
+  ['carriage returns only', 'a\rb\rc\r'],
+  ['mixed line endings', 'a\nb\r\nc\rd\n'],
+  ['no final newline', 'a\nb'],
+  ['Unicode', 'Café 日本\n'],
+  ['a bare URL', 'http://a.com text\n'],
+  ['inline HTML', '<span>x</span> text\n'],
+  ['a comment', '%%c%% Text\n'],
+  ['a later paragraph', 'Text\n\nNext\n'],
+  ['a heading', '# Head\n\nText\n'],
+  ['a list', '- a\n- b\n'],
+]
+
+const documents = headers.flatMap(([headName, head]) =>
+  bodies.map(([bodyName, body]) => {
+    const text = head.includes('\r') ? crlf(body) : body
+    return {
+      name: `${bodyName} after ${headName}`,
+      head,
+      source: head + text,
+      // The blank line makes the same text an ordinary block, which is the control.
+      control: head + (head.includes('\r') ? '\r\n' : '\n') + text,
+    }
+  }),
+)
 
 const presses: { name: string; at: 'end' | 'start'; input: KeyInput }[] = [
   {
@@ -68,133 +86,181 @@ const presses: { name: string; at: 'end' | 'start'; input: KeyInput }[] = [
   },
 ]
 
-function edge(view: EditorView, at: 'end' | 'start'): number {
-  const first = view.state.doc.child(0)
-  if (at === 'end') return first.nodeSize - 1
-  let start = 0
-  view.state.doc.descendants((node, pos) => {
-    if (!start && pos >= first.nodeSize && node.isTextblock) start = pos + 1
-  })
-  return start
-}
+let editor: InkKitEditor
+let root: HTMLElement
+const errors: Error[] = []
+let generation = 0
 
-async function withEditor<T>(
-  run: (editor: InkKitEditor, errors: Error[]) => T | Promise<T>,
-): Promise<T> {
-  const root = document.createElement('div')
+beforeAll(async () => {
+  root = document.createElement('div')
   document.body.append(root)
-  const errors: Error[] = []
-  const editor = await InkKitEditor.mount(root, {
+  editor = await InkKitEditor.mount(root, {
     changed() {},
     copy() {},
     openLink() {},
     error: (error) => errors.push(error),
   })
-  try {
-    return await run(editor, errors)
-  } finally {
-    await editor.destroy()
-    root.remove()
-  }
-}
+})
 
-let generation = 0
-const load = (editor: InkKitEditor, text: string) =>
+afterAll(async () => {
+  await editor.destroy()
+  root.remove()
+})
+
+beforeEach(() => {
+  errors.length = 0
+})
+
+const view = (): EditorView => ctxOf(editor).get(editorViewCtx)
+
+function load(text: string) {
   editor.loadDocument({
     documentId: 'toml',
     generation: ++generation,
     format: 'md',
     text,
   })
+  errors.length = 0
+}
 
-test.each(sources)(
-  'opening and saving returns the same bytes with %s',
-  async (_name, source) => {
-    await withEditor((editor) => {
-      load(editor, source)
-      expect(editor.snapshot().text).toBe(source)
-    })
-  },
-)
-
-for (const [name, source] of sources)
-  for (const press of presses)
-    test(`${press.name} is never refused with ${name}`, async () => {
-      await withEditor((editor, errors) => {
-        load(editor, source)
-        const view = ctxOf(editor).get(editorViewCtx)
-        view.dispatch(
-          view.state.tr.setSelection(
-            TextSelection.create(view.state.doc, edge(view, press.at)),
-          ),
-        )
-        const before = editor.snapshot()
-        editor.keyDown(press.input, before.generation)
-        expect(errors).toEqual([])
-        const saved = editor.snapshot().text
-        const parse = ctxOf(editor).get(parserCtx)
-        expect(semanticSignature(parse(saved))).toBe(
-          semanticSignature(view.state.doc),
-        )
-        const lead = source.startsWith('﻿') ? '﻿' : ''
-        const header = sourceFrontmatter(source.replace('\uFEFF', ''))!
-        expect(saved.startsWith(lead + header)).toBe(true)
-        load(editor, saved)
-        expect(editor.snapshot().text).toBe(saved)
-
-        if (saved === source) return
-        load(editor, source)
-        const again = ctxOf(editor).get(editorViewCtx)
-        again.dispatch(
-          again.state.tr.setSelection(
-            TextSelection.create(again.state.doc, edge(again, press.at)),
-          ),
-        )
-        editor.keyDown(press.input, editor.snapshot().generation)
-        const edited = editor.snapshot().text
-        expect(editor.undo()).toBe(true)
-        expect(editor.snapshot().text).toBe(source)
-        expect(editor.redo()).toBe(true)
-        expect(editor.snapshot().text).toBe(edited)
-      })
-    })
-
-test('typing in the text after TOML front matter changes only that text', async () => {
-  await withEditor((editor, errors) => {
-    const source = `\uFEFF${front}Text\n`.replaceAll('\n', '\r\n')
-    load(editor, source)
-    const view = ctxOf(editor).get(editorViewCtx)
-    view.dispatch(view.state.tr.insertText('!', edge(view, 'start') + 4))
-    expect(errors).toEqual([])
-    expect(editor.snapshot().text).toBe(source.replace('Text', 'Text!'))
+// The first text block after the front matter.
+function body(): { pos: number; size: number } {
+  const doc = view().state.doc
+  const after = doc.child(0).nodeSize
+  let found: { pos: number; size: number } | undefined
+  doc.descendants((node, pos) => {
+    if (!found && pos >= after && node.isTextblock)
+      found = { pos: pos + 1, size: node.content.size }
+    return !found
   })
+  return found!
+}
+
+function caret(at: 'end' | 'start') {
+  const pos = at === 'end' ? view().state.doc.child(0).nodeSize - 1 : body().pos
+  view().dispatch(
+    view().state.tr.setSelection(TextSelection.create(view().state.doc, pos)),
+  )
+}
+
+const positions: [string, (size: number) => number][] = [
+  ['the start', () => 0],
+  ['the second character', (size) => Math.min(1, size)],
+  ['the middle', (size) => Math.floor(size / 2)],
+  ['the end', (size) => size],
+]
+
+function typed(source: string, where: (size: number) => number) {
+  load(source)
+  const { pos, size } = body()
+  view().dispatch(view().state.tr.insertText('!', pos + where(size)))
+  return { text: editor.snapshot().text, refused: errors.length > 0 }
+}
+
+describe.each(documents)('$name', ({ head, source, control }) => {
+  test('opening and saving returns the same bytes', () => {
+    load(source)
+    expect(editor.snapshot().text).toBe(source)
+  })
+
+  test.each(positions)(
+    'typing at %s gives the bytes of the same text after a blank line',
+    (_name, where) => {
+      const expected = typed(control, where)
+      const result = typed(source, where)
+      expect(result.refused).toBe(expected.refused)
+      if (expected.refused) expect(result.text).toBe(source)
+      else
+        expect(result.text).toBe(
+          head +
+            expected.text.slice(control.length - source.length + head.length),
+        )
+    },
+  )
+
+  test.each(presses.map((press) => [press.name, press] as const))(
+    '%s is never refused and undoes exactly',
+    (_name, press) => {
+      load(source)
+      caret(press.at)
+      editor.keyDown(press.input, editor.snapshot().generation)
+      expect(errors).toEqual([])
+      const saved = editor.snapshot().text
+      const parse = ctxOf(editor).get(parserCtx)
+      expect(semanticSignature(parse(saved))).toBe(
+        semanticSignature(view().state.doc),
+      )
+      expect(saved.startsWith(head)).toBe(true)
+      load(saved)
+      expect(editor.snapshot().text).toBe(saved)
+      if (saved === source) return
+
+      load(source)
+      caret(press.at)
+      editor.keyDown(press.input, editor.snapshot().generation)
+      expect(editor.undo()).toBe(true)
+      expect(editor.snapshot().text).toBe(source)
+      expect(editor.redo()).toBe(true)
+      expect(editor.snapshot().text).toBe(saved)
+    },
+  )
 })
 
-test.each([
+const preserved: [string, string][] = [
+  [
+    'emphasis across the closing delimiter',
+    '+++\ntitle = "x"\n*a\n+++\nb* c\n',
+  ],
+  [
+    'a link across the closing delimiter',
+    '+++\ntitle = "x"\n[a\n+++\nb](u) c\n',
+  ],
+  ['a setext underline', `${front}Text\n---\n`],
+  ['a setext underline of equals signs', `${front}Text\n===\n`],
   ['a tab', `${front}\tText\n`],
   ['four spaces', `${front}    code\n`],
-  ['an ordered list that cannot interrupt a paragraph', `${front}2. a\n`],
+  ['an ordered item that cannot interrupt a paragraph', `${front}2. a\n`],
   ['an empty ordered item', `${front}1.\n`],
   ['a reference definition', `${front}[ref]: /url\n`],
-  ['CRLF and a tab', `${front}\tText\n`.replaceAll('\n', '\r\n')],
-])(
-  'typing in text that opens with %s keeps its first line',
-  async (_name, source) => {
-    await withEditor((editor, errors) => {
-      load(editor, source)
-      expect(editor.snapshot().text).toBe(source)
-      const view = ctxOf(editor).get(editorViewCtx)
-      view.dispatch(
-        view.state.tr.insertText('!', view.state.doc.content.size - 1),
-      )
-      expect(errors).toEqual([])
-      const eol = source.includes('\r\n') ? '\r\n' : '\n'
-      expect(editor.snapshot().text).toBe(
-        source.slice(0, -eol.length) + '!' + eol,
-      )
-    })
-  },
-)
+]
+
+describe.each(
+  preserved.flatMap(([name, source]) => [
+    [name, source],
+    [`${name} and CRLF`, crlf(source)],
+  ]),
+)('text after TOML front matter with %s', (_name, source) => {
+  test('opening and saving returns the same bytes', () => {
+    load(source)
+    expect(editor.snapshot().text).toBe(source)
+  })
+
+  test('typing at the end of its first line keeps every other byte', () => {
+    load(source)
+    const { pos } = body()
+    const header = sourceFrontmatter(source)!.length
+    const line = /^[^\r\n]*/.exec(source.slice(header))![0].length
+    view().dispatch(view().state.tr.insertText('!', pos + line))
+    const at = header + line
+    expect(errors).toEqual([])
+    expect(editor.snapshot().text).toBe(
+      source.slice(0, at) + '!' + source.slice(at),
+    )
+  })
+
+  test.each(
+    presses
+      .filter((press) => press.input.key === 'Enter')
+      .map((press) => [press.name, press] as const),
+  )('%s is refused and changes nothing', (_name, press) => {
+    load(source)
+    caret(press.at)
+    expect(() =>
+      editor.keyDown(press.input, editor.snapshot().generation),
+    ).toThrow(expect.objectContaining({ code: 'preservation' }))
+    expect(editor.snapshot().text).toBe(source)
+  })
+})
 
 test.each([
   ['an image', '![a](b.png) text\n'],
@@ -204,103 +270,40 @@ test.each([
   ['a code block', '```\nx\n```\n'],
   ['a bare URL', 'http://a.com text\n'],
 ])(
-  'Delete and Backspace beside front matter and %s never break the closing delimiter',
-  async (_name, body) => {
-    for (const head of [front, yaml, front.replaceAll('\n', '\r\n')])
-      for (const press of presses.filter((entry) =>
-        /Delete|Backspace/.test(entry.name),
+  'Delete and Backspace beside front matter and %s keep the closing delimiter on its own line',
+  (_name, text) => {
+    for (const head of [front, yaml, crlf(front), crlf(yaml)])
+      for (const press of presses.filter(
+        (entry) => entry.input.key !== 'Enter',
       )) {
-        const source =
-          head + (head.includes('\r') ? body.replaceAll('\n', '\r\n') : body)
-        await withEditor((editor, errors) => {
-          load(editor, source)
-          const view = ctxOf(editor).get(editorViewCtx)
-          view.dispatch(
-            view.state.tr.setSelection(
-              TextSelection.create(view.state.doc, edge(view, press.at)),
-            ),
-          )
-          const before = ctxOf(editor).get(editorViewCtx).state.doc.toString()
-          try {
-            editor.keyDown(press.input, editor.snapshot().generation)
-          } catch {
-            // A refusal changes nothing.
-          }
-          const saved = editor.snapshot().text
-          if (errors.length) expect(saved).toBe(source)
-          expect(sourceFrontmatter(saved)).toBe(head)
-          expect(before).toBeTruthy()
-          load(editor, saved)
-          expect(editor.snapshot().text).toBe(saved)
-        })
+        const source = head + (head.includes('\r') ? crlf(text) : text)
+        load(source)
+        caret(press.at)
+        try {
+          editor.keyDown(press.input, editor.snapshot().generation)
+        } catch {
+          // A refusal changes nothing.
+        }
+        const saved = editor.snapshot().text
+        if (errors.length) expect(saved).toBe(source)
+        expect(sourceFrontmatter(saved)).toBe(head)
+        load(saved)
+        expect(editor.snapshot().text).toBe(saved)
       }
   },
 )
 
-test('typing after a header and text that both hold character references changes only that text', async () => {
-  await withEditor((editor, errors) => {
-    const source = '+++\ntitle = a&#10;b\n+++\nText &amp; more\n'
-    load(editor, source)
-    expect(editor.snapshot().text).toBe(source)
-    const view = ctxOf(editor).get(editorViewCtx)
-    view.dispatch(
-      view.state.tr.insertText('!', view.state.doc.content.size - 1),
-    )
-    expect(errors).toEqual([])
-    expect(editor.snapshot().text).toBe(source.replace('more', 'more!'))
-  })
-})
-
-const bodies: [string, string][] = [
-  ['indented lines', 'a\n  more\n'],
-  ['carriage returns only', 'a\rb\rc\r'],
-  ['mixed line endings', 'a\r\nb\nc\n'],
-  ['a character reference', 'x &copy; y\nz\n'],
-  ['an escaped less-than reference', '&lt;b\nc\n'],
-  ['a null character reference', '&#0;x\nb\n'],
-  ['a named line break reference', 'a&Newline;\nb\n'],
-]
-
-test.each(bodies)(
-  'typing at the end of text with %s after TOML front matter keeps every other byte',
-  async (_name, body) => {
-    const typed = async (source: string) =>
-      withEditor((editor, errors) => {
-        load(editor, source)
-        expect(editor.snapshot().text).toBe(source)
-        const view = ctxOf(editor).get(editorViewCtx)
-        view.dispatch(
-          view.state.tr.insertText('!', view.state.doc.content.size - 1),
-        )
-        expect(errors).toEqual([])
-        return editor.snapshot().text
-      })
-    const eol = /[\r\n]+$/.exec(body)![0]
-    const expected = (head: string) =>
-      head + body.slice(0, -eol.length) + '!' + eol
-    // The blank line makes the same text an ordinary block, which is the control.
-    expect(await typed(`${front}\n${body}`)).toBe(expected(`${front}\n`))
-    expect(await typed(`${front}${body}`)).toBe(expected(front))
-  },
-)
-
-const presseOnce = (source: string, at: 'end' | 'start', key: string) =>
-  withEditor((editor) => {
-    load(editor, source)
-    const view = ctxOf(editor).get(editorViewCtx)
-    view.dispatch(
-      view.state.tr.setSelection(
-        TextSelection.create(view.state.doc, edge(view, at)),
-      ),
-    )
-    editor.keyDown({ key }, editor.snapshot().generation)
-    return editor.snapshot().text
-  })
+function pressOnce(source: string, at: 'end' | 'start', key: string) {
+  load(source)
+  caret(at)
+  editor.keyDown({ key }, editor.snapshot().generation)
+  return editor.snapshot().text
+}
 
 test.each([front, yaml])(
   'Backspace at the start of a heading after %j turns it into a paragraph',
-  async (head) => {
-    expect(await presseOnce(`${head}# Head\n`, 'start', 'Backspace')).toBe(
+  (head) => {
+    expect(pressOnce(`${head}# Head\n`, 'start', 'Backspace')).toBe(
       `${head}Head\n`,
     )
   },
@@ -312,23 +315,10 @@ test.each([
   ['an ordered item', '1. a\n', 'a\n'],
 ])(
   'Delete at the end of front matter before %s unwraps it and keeps the delimiter',
-  async (_name, body, unwrapped) => {
+  (_name, text, unwrapped) => {
     for (const head of [front, yaml])
-      expect(await presseOnce(`${head}${body}`, 'end', 'Delete')).toBe(
+      expect(pressOnce(`${head}${text}`, 'end', 'Delete')).toBe(
         `${head}${unwrapped}`,
       )
   },
 )
-
-test('typing in text whose first line is indented one to three spaces is refused and changes nothing', async () => {
-  await withEditor((editor, errors) => {
-    const source = `${front}   Text\n  more\n`
-    load(editor, source)
-    const view = ctxOf(editor).get(editorViewCtx)
-    view.dispatch(
-      view.state.tr.insertText('!', view.state.doc.content.size - 1),
-    )
-    expect(errors).toHaveLength(1)
-    expect(editor.snapshot().text).toBe(source)
-  })
-})

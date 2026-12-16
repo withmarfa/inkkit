@@ -2,7 +2,7 @@ import { leadingBOMLength } from './bom'
 import type { Ctx } from '@milkdown/kit/ctx'
 import type { Node as ProseNode } from '@milkdown/kit/prose/model'
 import type { RootContent } from 'mdast'
-import { decodedOffsets } from './preserve-inline'
+import { decodedOffsets } from './decoded-offsets'
 import { Preservation } from './preserve'
 
 interface Point {

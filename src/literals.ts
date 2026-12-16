@@ -3,13 +3,13 @@ import { $node, $remark } from '@milkdown/kit/utils'
 import type { Node as ProseNode } from '@milkdown/kit/prose/model'
 import { editorLabels } from './labels'
 import { linkedSpans } from './linked-syntax'
+import { decodedOffsets } from './decoded-offsets'
 import type {
   Root,
   RootContent,
   Literal,
   Nodes,
   Paragraph,
-  PhrasingContent,
 } from 'mdast'
 import {
   commentSource,
@@ -162,51 +162,65 @@ function containsUnsupportedLinked(node: Nodes, source: string): boolean {
   return false
 }
 
-const lineEnding = /\r\n|\n|\r/g
-const countLines = (text: string) => text.match(lineEnding)?.length ?? 0
-
 // A line that opens a block only after a blank line, or that indents, so after the front matter it is not an ordinary paragraph.
 const opensBlockAfterBlank =
   /^(?: {0,3}\t| {4}| {0,3}(?:[*+-]|\d{1,9}[.)])[ \t]*(?:\r?\n|$)| {0,3}(?!0*1[.)])\d{1,9}[.)](?:[ \t]|$)| {0,3}\[[^\]\r\n]*\]:)/
 
-// The part of a paragraph after `at`, or undefined when it cannot be cut exactly.
-function paragraphAfter(
+// The part of a paragraph from the line at `at`, with the source positions of the paragraph it is cut from, or undefined when it cannot be cut exactly.
+export function paragraphAfter(
   node: Paragraph,
   source: string,
   at: number,
 ): Paragraph | undefined {
   const text = source.slice(at, node.position?.end.offset)
   if (opensBlockAfterBlank.test(text)) return undefined
-  // Saving a paragraph rewrites indents, line endings and character references, so a body that holds any of them stays preserved and keeps its bytes.
-  if (/(?:^|\n) {1,3}(?! )|&/.test(text)) return undefined
-  const ending = /\r\n/.test(source.slice(0, at)) ? /\r(?!\n)|(?<!\r)\n/ : /\r/
-  if (ending.test(text)) return undefined
+  const begin = at + /^[ \t]*/.exec(text)![0].length
   const index = node.children.findIndex(
-    (child) => (child.position?.end.offset ?? 0) > at,
+    (child) => (child.position?.end.offset ?? 0) > begin,
   )
   const split = node.children[index]
   const from = split?.position?.start.offset
-  const to = split?.position?.end.offset
-  if (!split || from == null || to == null || from > at) return undefined
-  const start = { line: 1, column: 1, offset: at }
-  let first: PhrasingContent = split
-  if (from < at) {
+  if (!split || from == null || from > begin) return undefined
+  let first = split
+  if (from < begin) {
     if (split.type !== 'text') return undefined
-    const ends = [...split.value.matchAll(lineEnding)]
-    // The body has no character reference, so its line endings count the same in the source and the value.
-    const skip = ends.length - countLines(source.slice(at, to))
-    if (skip < 1 || skip > ends.length) return undefined
-    const last = ends[skip - 1]!
+    const raw = source.slice(begin, split.position!.end.offset)
+    const read = decodedOffsets(raw, true)
+    if (!read) return undefined
+    // A line ending keeps its own bytes in a text value.
+    let value = ''
+    for (let unit = 0; unit < read.decoded.length; unit++)
+      value +=
+        /^[ \t]*(\r\n?|\n)/.exec(
+          raw.slice(read.offsets[unit], read.offsets[unit + 1]),
+        )?.[1] ?? read.decoded[unit]
+    const cut = split.value.length - value.length
+    if (
+      !split.value.endsWith(value) ||
+      !/[\r\n]/.test(split.value[cut - 1] ?? '')
+    )
+      return undefined
     first = {
       ...split,
-      value: split.value.slice(last.index + last[0].length),
-      position: { ...split.position!, start },
+      value,
+      position: { ...split.position!, start: point(source, begin) },
     }
   }
   return {
     ...node,
     children: [first, ...node.children.slice(index + 1)],
-    position: { ...node.position!, start },
+    position: { ...node.position!, start: point(source, begin) },
+  }
+}
+
+function point(source: string, offset: number) {
+  const before = source.slice(0, offset)
+  const lineStart =
+    Math.max(before.lastIndexOf('\n'), before.lastIndexOf('\r')) + 1
+  return {
+    line: (before.match(/\r\n|\n|\r/g)?.length ?? 0) + 1,
+    column: offset - lineStart + 1,
+    offset,
   }
 }
 
