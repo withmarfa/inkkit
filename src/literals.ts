@@ -3,7 +3,7 @@ import { $node, $remark } from '@milkdown/kit/utils'
 import type { Node as ProseNode } from '@milkdown/kit/prose/model'
 import { editorLabels } from './labels'
 import { linkedSpans } from './linked-syntax'
-import type { Root, RootContent, Literal, Nodes } from 'mdast'
+import type { Root, RootContent, Literal, Nodes, Paragraph } from 'mdast'
 import {
   commentSource,
   literalCommentSpans,
@@ -155,6 +155,38 @@ function containsUnsupportedLinked(node: Nodes, source: string): boolean {
   return false
 }
 
+// The part of a paragraph after TOML front matter as a paragraph of its own, or nothing when the front matter ends outside plain text.
+function paragraphAfter(
+  node: Paragraph,
+  source: string,
+  at: number,
+): Paragraph | undefined {
+  const index = node.children.findIndex(
+    (child) => (child.position?.end.offset ?? 0) > at,
+  )
+  const split = node.children[index]
+  const from = split?.position?.start.offset
+  if (split?.type !== 'text' || from == null || from > at) return undefined
+  const lineEnding = /\r\n|\n|\r/g
+  const skip = source.slice(from, at).match(lineEnding)?.length ?? 0
+  const ends = [...split.value.matchAll(lineEnding)]
+  if (ends.length < skip) return undefined
+  const cut = skip ? ends[skip - 1]!.index + ends[skip - 1]![0].length : 0
+  const start = { line: 1, column: 1, offset: at }
+  return {
+    ...node,
+    children: [
+      {
+        ...split,
+        value: split.value.slice(cut),
+        position: { ...split.position!, start },
+      },
+      ...node.children.slice(index + 1),
+    ],
+    position: { ...node.position!, start },
+  }
+}
+
 export function createLiteralPreservation(images: boolean) {
   return $remark(
     'preserveLiterals',
@@ -217,15 +249,24 @@ export function createLiteralPreservation(images: boolean) {
         }
         if (start < frontmatterEnd) {
           // TOML delimiters are paragraph text to CommonMark, so a paragraph may also hold body text right after the header.
-          if (end > frontmatterEnd)
-            blocks.push({
-              type: 'inkkitLiteral',
-              value: source.slice(frontmatterEnd, end),
-              position: {
-                start: { line: 1, column: 1, offset: frontmatterEnd },
-                end: node.position!.end,
-              },
-            })
+          if (end > frontmatterEnd) {
+            const body =
+              node.type === 'paragraph'
+                ? paragraphAfter(node, source, frontmatterEnd)
+                : undefined
+            blocks.push(
+              body
+                ? preserveBlock(body)
+                : {
+                    type: 'inkkitLiteral',
+                    value: source.slice(frontmatterEnd, end),
+                    position: {
+                      start: { line: 1, column: 1, offset: frontmatterEnd },
+                      end: node.position!.end,
+                    },
+                  },
+            )
+          }
           continue
         }
         if (node.type === 'inkkitLiteral')

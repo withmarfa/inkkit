@@ -31,8 +31,6 @@ interface Shape {
 
 const crlf = (text: string) => text.replaceAll('\n', '\r\n')
 
-const tomlRefused = /^at \d+: (Enter|Delete|Backspace): /
-
 const alone: Shape[] = [
   {
     name: 'front matter properties above a heading',
@@ -50,12 +48,10 @@ const alone: Shape[] = [
   {
     name: 'TOML front matter with text on the next line',
     markdown: '+++\ntitle = "x"\n+++\nText\n',
-    known: { issue: 646, refused: tomlRefused },
   },
   {
     name: 'TOML front matter after a byte order mark with text on the next line',
     markdown: '\uFEFF+++\ntitle = "x"\n+++\nText\n',
-    known: { issue: 646, refused: tomlRefused },
   },
   {
     name: 'footnote definitions as list items',
