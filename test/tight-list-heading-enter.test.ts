@@ -198,3 +198,92 @@ test('Enter at the end of a heading that ends a tight line in a spread item spli
     expect(editor.snapshot().text).toBe('- A\n  ## Head\n\n  Text\n- B\n')
   })
 })
+
+// An empty paragraph that reaches a tight item without Enter: after a block or a paragraph, before a list.
+const emptyAfter: [string, string, string, string][] = [
+  [
+    'deleting the text after a heading, before a list',
+    '- A\n  # H\n  T\n  - B\n',
+    'T',
+    '- A\n\n  # H\n\n  <br />\n\n  - B\n',
+  ],
+  [
+    'inserting after a heading, before a list',
+    '- A\n  # H\n  - B\n',
+    'H',
+    '- A\n\n  # H\n\n  <br />\n\n  - B\n',
+  ],
+  [
+    'inserting after a code block, before a list',
+    '- A\n  ```\n  c\n  ```\n  - B\n',
+    'c',
+    '- A\n\n  ```\n  c\n  ```\n\n  <br />\n\n  - B\n',
+  ],
+  [
+    'deleting the text after a code block, before a list',
+    '- A\n  ```\n  c\n  ```\n  T\n  - B\n',
+    'T',
+    '- A\n\n  ```\n  c\n  ```\n\n  <br />\n\n  - B\n',
+  ],
+  [
+    'inserting after a paragraph in a tight list',
+    '- A\n- B\n',
+    'A',
+    '- A\n\n  <br />\n- B\n',
+  ],
+]
+
+function addEmptyParagraphAfter(view: EditorView, text: string) {
+  let end = -1
+  view.state.doc.descendants((node, pos) => {
+    if (
+      node.textContent === text &&
+      (node.isTextblock || node.type.name === 'code_block')
+    )
+      end = pos + node.nodeSize
+  })
+  expect(end).toBeGreaterThan(-1)
+  view.dispatch(
+    view.state.tr.insert(end, view.state.schema.nodes.paragraph!.create()),
+  )
+}
+
+function emptyTheParagraph(view: EditorView, text: string) {
+  let from = -1
+  let to = -1
+  view.state.doc.descendants((node, pos) => {
+    if (node.isTextblock && node.textContent === text) {
+      from = pos + 1
+      to = pos + 1 + node.content.size
+    }
+  })
+  expect(from).toBeGreaterThan(-1)
+  view.dispatch(view.state.tr.delete(from, to))
+}
+
+const emptyVariants = emptyAfter.flatMap(([name, markdown, target, saved]) => [
+  [name, markdown, target, saved],
+  [`${name}, CRLF`, crlf(markdown), target, crlf(saved)],
+])
+
+test.each(emptyVariants)(
+  'an empty paragraph made by %s saves text that reopens the same',
+  async (name, markdown, target, saved) => {
+    await withEditor(markdown, (editor, view) => {
+      if (name.startsWith('deleting')) emptyTheParagraph(view, target!)
+      else addEmptyParagraphAfter(view, target!)
+      expect(editor.snapshot().text).toBe(saved)
+      const edited = view.state.doc
+      editor.loadDocument({
+        documentId: 'reopened',
+        generation: 2,
+        format: 'md',
+        text: saved!,
+      })
+      expect(editor.snapshot().text).toBe(saved)
+      expect(semanticSignature(ctxOf(editor).get(parserCtx)(saved!))).toBe(
+        semanticSignature(edited),
+      )
+    })
+  },
+)

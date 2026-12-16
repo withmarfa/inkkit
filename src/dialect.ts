@@ -1095,11 +1095,7 @@ function needsBlankLines(item: ProseNode): boolean {
   for (let at = 0; at < item.childCount; at++) {
     if (!emptyParagraph(item.child(at))) continue
     const next = item.maybeChild(at + 1)
-    if (
-      item.maybeChild(at - 1)?.type.name === 'paragraph' ||
-      (next && !next.type.name.endsWith('_list'))
-    )
-      return true
+    if (at > 0 || (next && !next.type.name.endsWith('_list'))) return true
   }
   return false
 }
@@ -1125,7 +1121,7 @@ const listItems = extendListItemSchemaForTask.extendSchema(
             second.type.name !== imageBlockName
           )
             node = node.copy(node.content.cut(first.nodeSize))
-          // A `<br />` line joins a paragraph before it, and absorbs a block after it other than a list, unless blank lines separate them.
+          // A `<br />` line is an HTML block that runs to the next blank line: it joins a paragraph before it and absorbs any block after it, a list included once something precedes it, unless blank lines separate them. Only a first empty paragraph before a list stays a tight spacer.
           if (!node.attrs.spread && needsBlankLines(node))
             node = node.type.create(
               { ...node.attrs, spread: true },
