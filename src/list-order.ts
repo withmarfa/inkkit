@@ -3,26 +3,24 @@ import {
   listItemSchema,
   orderedListSchema,
 } from '@milkdown/kit/preset/commonmark'
+import type { Node as ProseNode } from '@milkdown/kit/prose/model'
 import { Plugin, PluginKey } from '@milkdown/kit/prose/state'
 import { $prose } from '@milkdown/kit/utils'
 
-// Replaces preset-commonmark 7.22.3's `syncListOrderPlugin`, which walks the whole document on every transaction. Its numbering and bullet-to-ordered conversion are kept; the walk runs only after a document change, and after one the preset skips (a history transaction, or one with its own meta), at the next transaction that it would not skip.
+// Replaces preset-commonmark 7.22.3's `syncListOrderPlugin`, which walks the whole document on every transaction. Its numbering and bullet-to-ordered conversion are kept; the walk runs only when the document differs from the one last checked, so a change the preset skips (a history transaction, or one with its own meta) is repaired at the next transaction it would not skip. The last checked document is remembered, not a flag, because a state that is never shown (a preview or a refused edit) shares the plugin.
 export const listOrder = $prose((ctx) => {
-  let stale = false
+  let checked: ProseNode | null = null
   return new Plugin({
     key: new PluginKey('MILKDOWN_KEEP_LIST_ORDER'),
     appendTransaction(transactions, _previous, state) {
-      const changed = transactions.some((tr) => tr.docChanged)
       if (
         transactions.some(
           (tr) => tr.getMeta('addToHistory') === false || !tr.isGeneric,
         )
       ) {
-        stale ||= changed
         return null
       }
-      if (!changed && !stale) return null
-      stale = false
+      if (state.doc === checked) return null
       const orderedListType = orderedListSchema.type(ctx)
       const bulletListType = bulletListSchema.type(ctx)
       const listItemType = listItemSchema.type(ctx)
@@ -64,7 +62,12 @@ export const listOrder = $prose((ctx) => {
           }
         }
       })
-      return needDispatch ? tr.setMeta('addToHistory', false) : null
+      if (!needDispatch) {
+        checked = state.doc
+        return null
+      }
+      checked = tr.doc
+      return tr.setMeta('addToHistory', false)
     },
   })
 })

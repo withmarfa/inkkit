@@ -86,20 +86,42 @@ function labels(view: EditorView) {
   return found
 }
 
-// Counts walks that start at the document node and cover all of it.
+// Counts walks that start at the document node and cover all of it, through `descendants`, `nodesBetween` or `textBetween`. `forEach` is not counted: it visits only the top-level blocks, and ProseMirror's own decoration update calls it.
 function countWalks() {
   const proto = ProseNode.prototype
-  const original = proto.nodesBetween
   const state = { walks: 0 }
-  proto.nodesBetween = function (this: ProseNode, from, to, ...rest) {
-    if (this.type.name === 'doc' && from === 0 && to >= this.content.size)
-      state.walks++
-    return original.call(this, from, to, ...rest)
+  const original = {
+    descendants: proto.descendants,
+    nodesBetween: proto.nodesBetween,
+    textBetween: proto.textBetween,
   }
+  const hook = (
+    name: keyof typeof original,
+    covers: (node: ProseNode, args: number[]) => boolean,
+  ) => {
+    const real = original[name] as (...args: unknown[]) => unknown
+    ;(proto as unknown as Record<string, unknown>)[name] = function (
+      this: ProseNode,
+      ...args: unknown[]
+    ) {
+      if (this.type.name === 'doc' && covers(this, args as number[]))
+        state.walks++
+      return real.apply(this, args)
+    }
+  }
+  hook('descendants', () => true)
+  hook(
+    'nodesBetween',
+    (node, [from = 0, to = 0]) => from === 0 && to >= node.content.size,
+  )
+  hook(
+    'textBetween',
+    (node, [from = 0, to = 0]) => from === 0 && to >= node.content.size,
+  )
   return {
     state,
     restore() {
-      proto.nodesBetween = original
+      Object.assign(proto, original)
     },
   }
 }
@@ -127,6 +149,8 @@ test('a selection-only transaction walks no whole document, and an edit does', a
   ]
   const counter = countWalks()
   try {
+    caret(view, targets[0]!)
+    counter.state.walks = 0
     for (const at of targets) caret(view, at)
     view.dispatch(view.state.tr.scrollIntoView())
     view.dispatch(view.state.tr.setMeta('inkkit-test', true))
@@ -156,6 +180,17 @@ test('numbers are repaired by the first plain transaction after an edit that car
     counter.restore()
   }
   expect(labels(view)).toEqual(['1.', '2.', '3.'])
+})
+
+test('a previewed edit on a state that is never shown does not cancel a pending repair', async () => {
+  const { editor, view } = await open(numbered(['a', 'b', 'c']))
+  place(view, 'a', 1)
+  key(editor, { key: 'Enter' })
+  expect(labels(view)).toEqual(['1.', '1.', '2.', '3.'])
+  view.state.apply(view.state.tr.insertText('q', 1, 1))
+  settle(view)
+  settle(view)
+  expect(labels(view)).toEqual(['1.', '2.', '3.', '4.'])
 })
 
 const numbered = (items: string[]) =>

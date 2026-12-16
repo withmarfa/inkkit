@@ -567,7 +567,7 @@ Select All, then extending by one character, on the paragraph-and-heading docume
 
 **What this shows.** The per-transaction cost no longer grows with the document by 0.7 ms per 1,000 blocks in Chromium and 1.7 ms in WebKit; it grows by about 0.07 and 0.16 ms. At 20,000 blocks a selection change costs 1.8 ms in Chromium (13.5 before) and 4 ms in WebKit (33 before). The Select All figures are dominated by the browser's own selection update, as the 14 December section found, and moved within noise except the WebKit call into InkKit.
 
-**What remains.** No InkKit or plugin code walks the whole document on a selection change: a probe in the unit environment that also counted `forEach`, `textBetween` and `nodesBetween` on the document node saw no call from `src/` during selection transactions. The small growth left is ProseMirror's own view update and the browser's selection update, which this section does not separate.
+**What remains.** No InkKit or plugin code walks the whole document on a selection change: `test/transaction-walks.test.ts` counts calls to `descendants`, `nodesBetween` and `textBetween` that cover the whole document node, and sees none during selection transactions. It does not count `forEach`, which visits only the top-level blocks. The first plain transaction after any document change still walks once, to check list numbers, and later ones do not. The small growth left is ProseMirror's own view update and the browser's selection update, which this section does not separate.
 
 ## Source input re-measured, 4 December 2026
 
