@@ -19,6 +19,7 @@ import {
   remarkInlineLinkPlugin,
   remarkLineBreak,
   syncHeadingIdPlugin,
+  syncListOrderPlugin,
   createCodeBlockInputRule,
   textSchema,
 } from '@milkdown/kit/preset/commonmark'
@@ -111,6 +112,7 @@ import {
   authoredSourcesCtx,
   joinKeepingSourceKeymap,
 } from './block-conversion'
+import { listOrder } from './list-order'
 import { gfmTableFromMarkdown, gfmTableToMarkdown } from 'mdast-util-gfm-table'
 import { gfmTable } from 'micromark-extension-gfm-table'
 import { htmlTextComments } from './html-text-comments'
@@ -662,7 +664,7 @@ const preservingSoftBreaks = $remark(
   },
 )
 
-// Dropped from the preset: inline links (references keep their authored form), HTML, the break plugins replaced below, InkKit's own code-block rule for typed fences, and the heading ID plugin, whose second transaction per heading edit would count as two revisions (preset-commonmark 7.22.3).
+// Dropped from the preset: inline links (references keep their authored form), HTML, the break plugins replaced below, InkKit's own code-block rule for typed fences, the list order plugin (replaced by `listOrder`), and the heading ID plugin, whose second transaction per heading edit would count as two revisions (preset-commonmark 7.22.3).
 const commonmarkWithLiteralReferences = commonmark.filter(
   (plugin) =>
     !remarkInlineLinkPlugin.includes(plugin) &&
@@ -671,6 +673,7 @@ const commonmarkWithLiteralReferences = commonmark.filter(
     plugin !== hardbreakClearMarkPlugin &&
     !hardbreakKeymap.some((part) => part === plugin) &&
     plugin !== syncHeadingIdPlugin &&
+    plugin !== syncListOrderPlugin &&
     plugin !== createCodeBlockInputRule,
 )
 
@@ -1224,6 +1227,7 @@ export function createDialect(
     // Protect unsupported inline HTML before the empty-line plugin consumes break nodes.
     createLiteralPreservation(images || files),
     commonmarkWithLiteralReferences,
+    listOrder,
     inlineSource,
     preservingSoftBreaks,
     $node('doc', () => ({

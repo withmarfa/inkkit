@@ -530,6 +530,45 @@ Machine: Apple M4 Mac mini, macOS 27.0, Playwright Chromium and WebKit, load ave
 
 **What is still linear in InkKit.** About 1 ms each at 20,000 blocks, in every transaction and not only a selection change: Milkdown's list order labels (`syncOrderLabel`) and the decoration pass (`src/decorations.ts`) each walk the document. They are independent of the selection and unchanged here, so #542 stays open for them; the selection-specific walk is gone.
 
+## Transactions that do not change the document, 16 December 2026
+
+Three walks over the whole document still ran when only the selection changed: Milkdown's list order labels (`syncOrderLabel`), the copy buttons on code blocks (`src/decorations.ts`) and the diagram previews (`src/mermaid.ts`), the last two from the `decorations` prop that ProseMirror calls on every view update. They are now gone from a selection change:
+
+- `codeCopyPlugin` keeps its decoration set in plugin state and rebuilds it when a transaction changes the document, not on every view update. Rebuilding on any document change keeps the rule simple and costs about 1 ms at 20,000 blocks per edit.
+- The diagram previews read the block list the plugin already tracks, which a document change reconciles, instead of searching the document.
+- `listOrder` (`src/list-order.ts`) replaces the preset's `syncListOrderPlugin` and keeps its numbering and its bullet-to-ordered conversion. The preset skips a transaction that carries meta or has `addToHistory: false`, as an editing key's or an undo's does, and repairs the numbers at the next plain transaction. `listOrder` does the same, so the first plain transaction after such an edit still walks once and later ones do not. The conversion also had its inner positions relative to the list, so a bullet list converted to an ordered one with items to renumber threw; they are now document positions.
+
+`test/transaction-walks.test.ts` counts the walks that start at the document and cover all of it, through a feature-rich note (front matter, callout, wiki link, file embed, footnote, comment, tables, code, diagram, ordered and bullet lists), and shows none for a run of selection, scroll and metadata-only transactions, with the counter rising on an edit.
+
+Commands, from the repository root, with `INKKIT_MEASURE_RUNS=5` (drawn selection: 3) and `INKKIT_MEASURE_SIZES=1000,5000,20000`:
+
+```sh
+INKKIT_MEASURE=out node scripts/test-browser.mjs --config=playwright.measure.config.ts --project=chromium --project=webkit scripts/measure-browser/selection-transaction.spec.ts
+INKKIT_MEASURE=out node scripts/test-browser.mjs --config=playwright.measure.config.ts --project=chromium --project=webkit scripts/measure-browser/drawn-selection.spec.ts
+```
+
+Machine: Apple M4 Mac mini, macOS 27.0, Playwright Chromium and WebKit, shared with other sessions: load average 6.6 to 9.0 over both runs. "Before" is `main` at `3579a67`. Document for the first table: paragraphs of one short sentence, a heading every 50 blocks, a code block every 25 and a three-item ordered list every 10. A caret is placed in another paragraph with the DOM selection, and the time is from the first `selectionchange` handler (window capture) to the last (document), which covers ProseMirror's dispatch, its plugins and the view update; 100 samples per cell, median in milliseconds. WebKit's timer resolves 1 ms.
+
+| Blocks | Engine   | Selection change, before / after |
+| -----: | -------- | -------------------------------: |
+|  1,000 | Chromium |                        0.8 / 0.5 |
+|  5,000 | Chromium |                        2.3 / 0.8 |
+| 20,000 | Chromium |                       13.5 / 1.8 |
+|  1,000 | WebKit   |                            1 / 1 |
+|  5,000 | WebKit   |                            5 / 2 |
+| 20,000 | WebKit   |                           33 / 4 |
+
+Select All, then extending by one character, on the paragraph-and-heading document of the 14 December section (3 samples; Shift+Arrow in Chromium only):
+
+| Blocks | Engine   | One character | InkKit call | Shift+Arrow | Scroll callbacks |
+| -----: | -------- | ------------: | ----------: | ----------: | ---------------: |
+| 20,000 | Chromium |     71 / 68.5 |   23.9 / 21 |   194 / 196 |        1.1 / 1.1 |
+| 20,000 | WebKit   |     394 / 340 |     33 / 11 |         n/a |            1 / 1 |
+
+**What this shows.** The per-transaction cost no longer grows with the document by 0.7 ms per 1,000 blocks in Chromium and 1.7 ms in WebKit; it grows by about 0.07 and 0.16 ms. At 20,000 blocks a selection change costs 1.8 ms in Chromium (13.5 before) and 4 ms in WebKit (33 before). The Select All figures are dominated by the browser's own selection update, as the 14 December section found, and moved within noise except the WebKit call into InkKit.
+
+**What remains.** No InkKit or plugin code walks the whole document on a selection change: `test/transaction-walks.test.ts` counts calls to `descendants`, `nodesBetween` and `textBetween` that cover the whole document node, and sees none during selection transactions. It does not count `forEach`, which visits only the top-level blocks. The first plain transaction after any document change still walks once, to check list numbers, and later ones do not. The small growth left is ProseMirror's own view update and the browser's selection update, which this section does not separate.
+
 ## Source input re-measured, 4 December 2026
 
 Command: `INKKIT_MEASURE=out INKKIT_MEASURE_RUNS=5 pnpm exec playwright test --config playwright.measure.config.ts scripts/measure-browser/source-latency.spec.ts`. Machine: MacBook Pro (Apple M4 Pro), macOS 27.0, Playwright Chromium 156 and WebKit 27.2, load average 6 to 11 from other sessions. Document: 10,000 Unicode paragraphs, a key pressed at offset 20 after each action. 5 fresh-page samples per cell; the table gives the median and the range, in milliseconds from keydown through the next frame and timer. Runtime code is unchanged.
