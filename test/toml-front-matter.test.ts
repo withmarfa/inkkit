@@ -16,7 +16,7 @@ const headers: [string, string][] = [
   ['a line break reference in the header', '+++\ntitle = a&#10;b\n+++\n'],
   ['a carriage return reference in the header', '+++\ntitle = a&#13;b\n+++\n'],
   ['a named line break in the header', '+++\ntitle = a&NewLine;b\n+++\n'],
-  ['a byte order mark', `﻿${front}`],
+  ['a byte order mark', `\uFEFF${front}`],
   ['CRLF', crlf(front)],
 ]
 
@@ -53,12 +53,13 @@ const bodies: [string, string][] = [
 const documents = headers.flatMap(([headName, head]) =>
   bodies.map(([bodyName, body]) => {
     const text = head.includes('\r') ? crlf(body) : body
+    const blank = head.includes('\r') ? '\r\n' : '\n'
     return {
       name: `${bodyName} after ${headName}`,
       head,
       source: head + text,
       // The blank line makes the same text an ordinary block, which is the control.
-      control: head + (head.includes('\r') ? '\r\n' : '\n') + text,
+      control: { source: head + blank + text, cut: head.length + blank.length },
     }
   }),
 )
@@ -166,15 +167,12 @@ describe.each(documents)('$name', ({ head, source, control }) => {
   test.each(positions)(
     'typing at %s gives the bytes of the same text after a blank line',
     (_name, where) => {
-      const expected = typed(control, where)
+      const expected = typed(control.source, where)
       const result = typed(source, where)
       expect(result.refused).toBe(expected.refused)
-      if (expected.refused) expect(result.text).toBe(source)
-      else
-        expect(result.text).toBe(
-          head +
-            expected.text.slice(control.length - source.length + head.length),
-        )
+      expect(result.text).toBe(
+        expected.refused ? source : head + expected.text.slice(control.cut),
+      )
     },
   )
 
@@ -230,8 +228,9 @@ describe.each(
     [`${name} and CRLF`, crlf(source)],
   ]),
 )('text after TOML front matter with %s', (_name, source) => {
-  test('opening and saving returns the same bytes', () => {
+  test('opens as a preserved block and saves the same bytes', () => {
     load(source)
+    expect(view().state.doc.child(1).type.name).toBe('literal_markdown')
     expect(editor.snapshot().text).toBe(source)
   })
 
