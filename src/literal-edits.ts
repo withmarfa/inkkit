@@ -33,14 +33,21 @@ function joinsFrontMatter(state: EditorState, forward: boolean): boolean {
   const { $head, empty } = state.selection
   if (!empty || $head.depth !== 1) return false
   const index = $head.index(0)
-  if (forward)
+  if (forward) {
+    // Only text that would land on the delimiter line is refused; a quote or list unwraps without touching it.
+    const next = state.doc.maybeChild(index + 1)
     return (
       $head.parentOffset === $head.parent.content.size &&
       isFrontMatter($head.parent, $head.before()) &&
-      (state.doc.maybeChild(index + 1)?.content.size ?? 0) > 0
+      next != null &&
+      next.isTextblock &&
+      next.content.size > 0
     )
+  }
   return (
     index === 1 &&
+    $head.parent.type.name !== 'heading' &&
+    $head.parent.isTextblock &&
     $head.parentOffset === 0 &&
     $head.parent.content.size > 0 &&
     isFrontMatter(state.doc.firstChild, 0)

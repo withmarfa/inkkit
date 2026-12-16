@@ -175,7 +175,12 @@ function paragraphAfter(
   source: string,
   at: number,
 ): Paragraph | undefined {
-  if (opensBlockAfterBlank.test(source.slice(at))) return undefined
+  const text = source.slice(at, node.position?.end.offset)
+  if (opensBlockAfterBlank.test(text)) return undefined
+  // Saving a paragraph rewrites indents, line endings and character references, so a body that holds any of them stays preserved and keeps its bytes.
+  if (/(?:^|\n) {1,3}(?! )|&/.test(text)) return undefined
+  const ending = /\r\n/.test(source.slice(0, at)) ? /\r(?!\n)|(?<!\r)\n/ : /\r/
+  if (ending.test(text)) return undefined
   const index = node.children.findIndex(
     (child) => (child.position?.end.offset ?? 0) > at,
   )
@@ -188,17 +193,9 @@ function paragraphAfter(
   if (from < at) {
     if (split.type !== 'text') return undefined
     const ends = [...split.value.matchAll(lineEnding)]
-    const body = source.slice(at, to)
-    // A character reference can decode to a line break, so only a cut that counts the same line endings in the source and the value is exact.
-    const skip = body.includes('&')
-      ? countLines(source.slice(from, at))
-      : ends.length - countLines(body)
-    if (
-      skip < 1 ||
-      skip > ends.length ||
-      (body.includes('&') && ends.length !== countLines(source.slice(from, to)))
-    )
-      return undefined
+    // The body has no character reference, so its line endings count the same in the source and the value.
+    const skip = ends.length - countLines(source.slice(at, to))
+    if (skip < 1 || skip > ends.length) return undefined
     const last = ends[skip - 1]!
     first = {
       ...split,

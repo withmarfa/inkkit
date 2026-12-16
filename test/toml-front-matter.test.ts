@@ -250,3 +250,85 @@ test('typing after a header and text that both hold character references changes
     expect(editor.snapshot().text).toBe(source.replace('more', 'more!'))
   })
 })
+
+const bodies: [string, string][] = [
+  ['indented lines', 'a\n  more\n'],
+  ['carriage returns only', 'a\rb\rc\r'],
+  ['mixed line endings', 'a\r\nb\nc\n'],
+  ['a character reference', 'x &copy; y\nz\n'],
+  ['an escaped less-than reference', '&lt;b\nc\n'],
+  ['a null character reference', '&#0;x\nb\n'],
+  ['a named line break reference', 'a&Newline;\nb\n'],
+]
+
+test.each(bodies)(
+  'typing at the end of text with %s after TOML front matter keeps every other byte',
+  async (_name, body) => {
+    const typed = async (source: string) =>
+      withEditor((editor, errors) => {
+        load(editor, source)
+        expect(editor.snapshot().text).toBe(source)
+        const view = ctxOf(editor).get(editorViewCtx)
+        view.dispatch(
+          view.state.tr.insertText('!', view.state.doc.content.size - 1),
+        )
+        expect(errors).toEqual([])
+        return editor.snapshot().text
+      })
+    const eol = /[\r\n]+$/.exec(body)![0]
+    const expected = (head: string) =>
+      head + body.slice(0, -eol.length) + '!' + eol
+    // The blank line makes the same text an ordinary block, which is the control.
+    expect(await typed(`${front}\n${body}`)).toBe(expected(`${front}\n`))
+    expect(await typed(`${front}${body}`)).toBe(expected(front))
+  },
+)
+
+const presseOnce = (source: string, at: 'end' | 'start', key: string) =>
+  withEditor((editor) => {
+    load(editor, source)
+    const view = ctxOf(editor).get(editorViewCtx)
+    view.dispatch(
+      view.state.tr.setSelection(
+        TextSelection.create(view.state.doc, edge(view, at)),
+      ),
+    )
+    editor.keyDown({ key }, editor.snapshot().generation)
+    return editor.snapshot().text
+  })
+
+test.each([front, yaml])(
+  'Backspace at the start of a heading after %j turns it into a paragraph',
+  async (head) => {
+    expect(await presseOnce(`${head}# Head\n`, 'start', 'Backspace')).toBe(
+      `${head}Head\n`,
+    )
+  },
+)
+
+test.each([
+  ['a quote', '> q\n', 'q\n'],
+  ['a bullet item', '- a\n', 'a\n'],
+  ['an ordered item', '1. a\n', 'a\n'],
+])(
+  'Delete at the end of front matter before %s unwraps it and keeps the delimiter',
+  async (_name, body, unwrapped) => {
+    for (const head of [front, yaml])
+      expect(await presseOnce(`${head}${body}`, 'end', 'Delete')).toBe(
+        `${head}${unwrapped}`,
+      )
+  },
+)
+
+test('typing in text whose first line is indented one to three spaces is refused and changes nothing', async () => {
+  await withEditor((editor, errors) => {
+    const source = `${front}   Text\n  more\n`
+    load(editor, source)
+    const view = ctxOf(editor).get(editorViewCtx)
+    view.dispatch(
+      view.state.tr.insertText('!', view.state.doc.content.size - 1),
+    )
+    expect(errors).toHaveLength(1)
+    expect(editor.snapshot().text).toBe(source)
+  })
+})
