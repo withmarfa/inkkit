@@ -18,6 +18,18 @@ const headers: [string, string][] = [
   ['a named line break in the header', '+++\ntitle = a&NewLine;b\n+++\n'],
   ['a byte order mark', `\uFEFF${front}`],
   ['CRLF', crlf(front)],
+  ['a blank line in the header', '+++\ntitle = "x"\n\n+++\n'],
+  ['a comment line in the header', '+++\n# comment\ntitle = "x"\n+++\n'],
+  ['a thematic break in the header', '+++\ntitle = "x"\n***\n+++\n'],
+  ['a blank line in the header and CRLF', crlf('+++\ntitle = "x"\n\n+++\n')],
+  [
+    'a comment line in the header and CRLF',
+    crlf('+++\n# comment\ntitle = "x"\n+++\n'),
+  ],
+  [
+    'a thematic break in the header and CRLF',
+    crlf('+++\ntitle = "x"\n***\n+++\n'),
+  ],
 ]
 
 const bodies: [string, string][] = [
@@ -44,6 +56,8 @@ const bodies: [string, string][] = [
   ['Unicode', 'Café 日本\n'],
   ['a bare URL', 'http://a.com text\n'],
   ['inline HTML', '<span>x</span> text\n'],
+  ['a tag followed by text', '<a href="u"> text\nmore\n'],
+  ['an unclosed tag', '<a href="u"\nmore\n'],
   ['a comment', '%%c%% Text\n'],
   ['a later paragraph', 'Text\n\nNext\n'],
   ['a heading', '# Head\n\nText\n'],
@@ -222,44 +236,86 @@ const preserved: [string, string][] = [
   ['a reference definition', `${front}[ref]: /url\n`],
 ]
 
-describe.each(
-  preserved.flatMap(([name, source]) => [
+const tags: [string, string][] = [
+  ['a lone opening tag with an attribute', `${front}<a href="u">\ntext\n`],
+  ['a lone custom tag', `${front}<custom-tag>\ntext\n`],
+  ['a lone closing tag', `${front}</custom>\ntext\n`],
+  [
+    'a lone tag with several attributes',
+    `${front}<x-y a=b c='d' e="f" g>\ntext\n`,
+  ],
+]
+
+const withCRLF = (table: [string, string][]) =>
+  table.flatMap(([name, source]) => [
     [name, source],
     [`${name} and CRLF`, crlf(source)],
-  ]),
-)('text after TOML front matter with %s', (_name, source) => {
-  test('opens as a preserved block and saves the same bytes', () => {
-    load(source)
-    expect(view().state.doc.child(1).type.name).toBe('literal_markdown')
-    expect(editor.snapshot().text).toBe(source)
-  })
+  ])
 
-  test('typing at the end of its first line keeps every other byte', () => {
-    load(source)
-    const { pos } = body()
-    const header = sourceFrontmatter(source)!.length
-    const line = /^[^\r\n]*/.exec(source.slice(header))![0].length
-    view().dispatch(view().state.tr.insertText('!', pos + line))
-    const at = header + line
-    expect(errors).toEqual([])
-    expect(editor.snapshot().text).toBe(
-      source.slice(0, at) + '!' + source.slice(at),
-    )
-  })
+describe.each(withCRLF([...preserved, ...tags]))(
+  'text after TOML front matter with %s',
+  (_name, source) => {
+    test('opens as a preserved block and saves the same bytes', () => {
+      load(source)
+      expect(view().state.doc.child(1).type.name).toBe('literal_markdown')
+      expect(editor.snapshot().text).toBe(source)
+    })
 
-  test.each(
-    presses
-      .filter((press) => press.input.key === 'Enter')
-      .map((press) => [press.name, press] as const),
-  )('%s is refused and changes nothing', (_name, press) => {
-    load(source)
-    caret(press.at)
-    expect(() =>
-      editor.keyDown(press.input, editor.snapshot().generation),
-    ).toThrow(expect.objectContaining({ code: 'preservation' }))
-    expect(editor.snapshot().text).toBe(source)
-  })
-})
+    test('typing at the end of its first line keeps every other byte', () => {
+      load(source)
+      const { pos } = body()
+      const header = sourceFrontmatter(source)!.length
+      const line = /^[^\r\n]*/.exec(source.slice(header))![0].length
+      view().dispatch(view().state.tr.insertText('!', pos + line))
+      const at = header + line
+      expect(errors).toEqual([])
+      expect(editor.snapshot().text).toBe(
+        source.slice(0, at) + '!' + source.slice(at),
+      )
+    })
+  },
+)
+
+describe.each(withCRLF(preserved))(
+  'text after TOML front matter with %s',
+  (_name, source) => {
+    test.each(
+      presses
+        .filter((press) => press.input.key === 'Enter')
+        .map((press) => [press.name, press] as const),
+    )('%s is refused and changes nothing', (_name, press) => {
+      load(source)
+      caret(press.at)
+      expect(() =>
+        editor.keyDown(press.input, editor.snapshot().generation),
+      ).toThrow(expect.objectContaining({ code: 'preservation' }))
+      expect(editor.snapshot().text).toBe(source)
+    })
+  },
+)
+
+describe.each(withCRLF(tags))(
+  'text after TOML front matter with %s',
+  (_name, source) => {
+    test.each(
+      presses
+        .filter((press) => press.input.key === 'Enter')
+        .map((press) => [press.name, press] as const),
+    )('%s does what it does after a blank line', (_name, press) => {
+      const after = (text: string) => {
+        load(text)
+        caret(press.at)
+        editor.keyDown(press.input, editor.snapshot().generation)
+        return editor.snapshot().text
+      }
+      const head = sourceFrontmatter(source)!
+      const blank = head.includes('\r') ? '\r\n' : '\n'
+      expect(after(source)).toBe(
+        after(head + blank + source.slice(head.length)),
+      )
+    })
+  },
+)
 
 test.each([
   ['an image', '![a](b.png) text\n'],

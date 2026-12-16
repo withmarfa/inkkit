@@ -84,13 +84,19 @@ export class LoadedSource {
       )
       // The paragraph cut after TOML front matter exists only after transforms, whose inline children carry no positions, so it is cut again from the raw tree.
       const header = sourceFrontmatter(body)?.length
-      const first = rawTree.children[0]
+      // CommonMark can split the header into blocks, so the raw paragraph is the one that runs through its end.
+      const spanning = header
+        ? rawTree.children.find(
+            (node) =>
+              node.position!.start.offset! < header &&
+              node.position!.end.offset! > header,
+          )
+        : undefined
       const cut = (node: Root['children'][number]) =>
         node.type === 'paragraph' &&
-        header &&
-        first?.type === 'paragraph' &&
-        first.position?.end.offset === node.position?.end.offset
-          ? paragraphAfter(first, body, header)
+        spanning?.type === 'paragraph' &&
+        spanning.position?.end.offset === node.position?.end.offset
+          ? paragraphAfter(spanning, body, header!)
           : undefined
       for (const [index, node] of tree.children.entries()) {
         let start = node.position?.start.offset

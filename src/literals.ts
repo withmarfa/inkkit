@@ -160,6 +160,10 @@ function containsUnsupportedLinked(node: Nodes, source: string): boolean {
 const opensBlockAfterBlank =
   /^(?: {0,3}\t| {4}| {0,3}(?:[*+-]|\d{1,9}[.)])[ \t]*(?:\r?\n|$)| {0,3}(?!0*1[.)])\d{1,9}[.)](?:[ \t]|$)| {0,3}\[[^\]\r\n]*\]:)/
 
+// CommonMark's type 7 HTML block: a line holding only a complete tag, other than script, style, pre or textarea.
+const loneTag =
+  /^ {0,3}<(?:\/(?!(?:script|style|pre|textarea)[ \t>])[A-Za-z][A-Za-z0-9-]*[ \t]*|(?!(?:script|style|pre|textarea)[ \t/>])[A-Za-z][A-Za-z0-9-]*(?:[ \t]+[A-Za-z_:][A-Za-z0-9_.:-]*(?:[ \t]*=[ \t]*(?:[^ \t"'=<>`\r\n]+|'[^'\r\n]*'|"[^"\r\n]*"))?)*[ \t]*\/?)>[ \t]*(?:\r\n?|\n|$)/i
+
 // The part of a paragraph from the line at `at`, with the source positions of the paragraph it is cut from, or undefined when it cannot be cut exactly.
 export function paragraphAfter(
   node: Paragraph,
@@ -167,7 +171,7 @@ export function paragraphAfter(
   at: number,
 ): Paragraph | undefined {
   const text = source.slice(at, node.position?.end.offset)
-  if (opensBlockAfterBlank.test(text)) return undefined
+  if (opensBlockAfterBlank.test(text) || loneTag.test(text)) return undefined
   const begin = at + /^[ \t]*/.exec(text)![0].length
   const index = node.children.findIndex(
     (child) => (child.position?.end.offset ?? 0) > begin,
