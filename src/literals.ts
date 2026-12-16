@@ -155,7 +155,6 @@ function containsUnsupportedLinked(node: Nodes, source: string): boolean {
   return false
 }
 
-// The part of a paragraph after TOML front matter as a paragraph of its own, or nothing when the front matter ends outside plain text.
 function paragraphAfter(
   node: Paragraph,
   source: string,
