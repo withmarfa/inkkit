@@ -1,6 +1,11 @@
 import handler, { createServerEntry } from '@tanstack/react-start/server-entry'
-import { env } from 'cloudflare:workers'
-import { createWorkerHandler, type Stage } from '@withmarfa/docs-kit/server'
+import { env, waitUntil } from 'cloudflare:workers'
+import {
+  createWorkerHandler,
+  searchWarmup,
+  type Stage,
+} from '@withmarfa/docs-kit/server'
+import { warm } from '@/lib/docs-tools'
 import { markdownResponse, pageForPath } from '@/lib/source'
 
 // The NOTICE in published packages links the web-view guide's old address.
@@ -17,7 +22,10 @@ export default createServerEntry({
       assets: env.ASSETS,
       app: async (forwarded) => handler.fetch(forwarded, opts),
       pages: { pageForPath, markdownResponse },
-      before: [moved],
+      before: [
+        moved,
+        searchWarmup({ paths: ['/api/search'], start: warm, waitUntil }),
+      ],
     })(request)
   },
 })
