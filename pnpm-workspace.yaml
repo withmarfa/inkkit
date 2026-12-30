@@ -13,7 +13,7 @@ allowBuilds:
 minimumReleaseAgeExclude:
   - '@withmarfa/*'
 
-# `@playwright/test` is pinned to 1.66.0 in `package.json`: 1.66.1 brings Chromium 161, which lays out a long note in quadratic time. Look again when a later Chromium passes `test/browser/long-note-scaling.spec.ts`.
+# `@playwright/test` is pinned to 1.66.0 in `package.json`: 1.66.1 brings Chromium 161, which takes seconds to show the source field of a long note. Chromium 162 does not. Look again when a release brings 162 and passes `test/browser/long-note-scaling.spec.ts`.
 
 # Held because the later release changes what an edit saves or selects.
 overrides:

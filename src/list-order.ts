@@ -7,7 +7,7 @@ import type { Node as ProseNode } from '@milkdown/kit/prose/model'
 import { Plugin, PluginKey } from '@milkdown/kit/prose/state'
 import { $prose } from '@milkdown/kit/utils'
 
-// Replaces preset-commonmark 7.22.3's `syncListOrderPlugin`, which walks the whole document on every transaction. Its numbering and bullet-to-ordered conversion are kept; the walk runs only when the document differs from the one last checked, so a change the preset skips (a history transaction, or one with its own meta) is repaired at the next transaction it would not skip. The last checked document is remembered, not a flag, because a state that is never shown (a preview or a refused edit) shares the plugin.
+// Replaces preset-commonmark 7.28.1's `syncListOrderPlugin`, which walks the whole document on every transaction. Its numbering and bullet-to-ordered conversion are kept; the walk runs only when the document differs from the one last checked, so a change the preset skips (a history transaction, or one with its own meta) is repaired at the next transaction it would not skip. The last checked document is remembered, not a flag, because a state that is never shown (a preview or a refused edit) shares the plugin.
 export const listOrder = $prose((ctx) => {
   let checked: ProseNode | null = null
   return new Plugin({
