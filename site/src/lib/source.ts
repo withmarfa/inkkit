@@ -1,9 +1,9 @@
 import { loader } from 'fumadocs-core/source'
-import { docs } from 'collections/server'
 import {
   createSourceHelpers,
   sidebarLabelPlugin,
 } from '@withmarfa/docs-kit/server'
+import { docs } from './docs-collection'
 
 export const source = loader({
   baseUrl: '/',

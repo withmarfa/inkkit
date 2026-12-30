@@ -9,7 +9,5 @@ test/formats/rtf/fixtures/*.json
 site/generated
 # Pages keep compact tables, which their Markdown copies serve to agents as written
 site/content
-site/.source
-site/.wrangler
-site/dist
+site/.cloudflare
 site/src/routeTree.gen.ts

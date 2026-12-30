@@ -2,7 +2,7 @@ import react from '@vitejs/plugin-react'
 import { tanstackStart } from '@tanstack/react-start/plugin/vite'
 import { defineConfig } from 'vite'
 import tailwindcss from '@tailwindcss/vite'
-import mdx from 'fumadocs-mdx/vite'
+import { fumadocsMdx } from 'fumadocs-mdx/vite'
 import { cloudflare } from '@cloudflare/vite-plugin'
 import { buildDefines, prerenderFilter } from '@withmarfa/docs-kit/vite'
 
@@ -15,9 +15,9 @@ export default defineConfig({
   // A lower target makes Lightning CSS rewrite `light-dark()` into variables InkKit's `color-scheme` never sets.
   build: { cssTarget: ['chrome123', 'safari17.5', 'firefox125'] },
   plugins: [
-    mdx(),
+    fumadocsMdx(),
     tailwindcss(),
-    cloudflare({ viteEnvironment: { name: 'ssr' } }),
+    cloudflare({ types: { generate: false } }),
     tanstackStart({
       pages: [
         { path: '/' },

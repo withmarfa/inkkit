@@ -3,16 +3,15 @@ import { createServerFn } from '@tanstack/react-start'
 import { DocsLayout } from 'fumadocs-ui/layouts/notebook'
 import { DocsBody, DocsPage } from 'fumadocs-ui/layouts/notebook/page'
 import { useFumadocsLoader } from 'fumadocs-core/source/client'
-import browserCollections from 'collections/browser'
-import { Suspense } from 'react'
+import { Suspense, use, type ComponentProps } from 'react'
 import {
   PageFooter,
   PageHeader,
-  PageTableOfContents,
-  PageTableOfContentsPopover,
   fullTitles,
   pageHead,
+  tocSlot,
 } from '@withmarfa/docs-kit'
+import { docsClient } from '@/lib/docs-collection'
 import { slugsToMarkdownPath, source } from '@/lib/source'
 import {
   DocsHeader,
@@ -31,7 +30,7 @@ export const Route = createFileRoute('/$')({
     const data = await serverLoader({
       data: splat === '' ? [] : splat.split('/'),
     })
-    await (data.url === '/' ? homeLoader : clientLoader).preload(data.path)
+    await docsClient.getPage(data.path)?.preload()
     return data
   },
   head: ({ loaderData }) => pageHead(site, loaderData),
@@ -57,69 +56,67 @@ const serverLoader = createServerFn({ method: 'GET' })
     }
   })
 
-const clientLoader = browserCollections.docs.createClientLoader({
-  component(
-    { toc, frontmatter, default: MDX },
-    {
-      markdownUrl,
-      path,
-      titles,
-      url,
-    }: {
-      markdownUrl: string
-      path: string
-      titles: Record<string, string>
-      url: string
-    },
-  ) {
-    const home = url === '/'
-    const entries = home ? [] : toc
-    return (
-      <DocsPage
-        toc={entries.length > 1 ? entries : []}
-        breadcrumb={{ enabled: !home }}
-        tableOfContent={{
-          enabled: !home,
-          component: <PageTableOfContents />,
-        }}
-        tableOfContentPopover={{
-          enabled: entries.length > 1,
-          component: <PageTableOfContentsPopover />,
-        }}
-        footer={{ component: <PageFooter className="mt-12" titles={titles} /> }}
-      >
-        {home ? null : (
-          <PageHeader
-            title={frontmatter.title}
-            description={frontmatter.description}
-            markdownUrl={markdownUrl}
-            githubUrl={`${githubUrl}/blob/${gitConfig.branch}/site/content/docs/${path}`}
-          />
-        )}
-        {/* `data-page` lets app.css style one page's generated tables. */}
-        <DocsBody data-page={url}>
-          <MDX components={useMDXComponents()} />
-        </DocsBody>
-      </DocsPage>
-    )
-  },
-})
+function Footer(props: ComponentProps<typeof PageFooter>) {
+  const { titles } = Route.useLoaderData()
+  return <PageFooter {...props} className="mt-12" titles={titles} />
+}
 
-const homeLoader = browserCollections.docs.createClientLoader({
-  component({ default: MDX }) {
-    return <MDX components={useMDXComponents()} />
-  },
-})
+const pageSlots = { toc: tocSlot, footer: Footer }
+
+type PageData = {
+  title: string
+  description: string
+  path: string
+  url: string
+  markdownUrl: string
+}
+
+function contentOf(path: string) {
+  const page = docsClient.getPage(path)
+  if (!page) throw new Error(`No content is built for ${path}.`)
+  return page
+}
+
+function DocsContent({ title, description, path, url, markdownUrl }: PageData) {
+  const page = contentOf(path)
+  const { toc } = use(page.load())
+  const MDX = page.body
+  return (
+    <DocsPage
+      toc={toc.length > 1 ? toc : []}
+      tableOfContentPopover={{ enabled: toc.length > 1 }}
+      slots={pageSlots}
+    >
+      <PageHeader
+        title={title}
+        description={description}
+        markdownUrl={markdownUrl}
+        githubUrl={`${githubUrl}/blob/${gitConfig.branch}/site/content/docs/${path}`}
+      />
+      {/* `data-page` lets app.css style one page's generated tables. */}
+      <DocsBody data-page={url}>
+        <MDX components={useMDXComponents()} />
+      </DocsBody>
+    </DocsPage>
+  )
+}
+
+function HomeContent({ path }: { path: string }) {
+  const MDX = contentOf(path).body
+  return <MDX components={useMDXComponents()} />
+}
 
 function Page() {
   const data = useFumadocsLoader(Route.useLoaderData())
-  const { path, url, pageTree, markdownUrl, titles } = data
-  if (url === '/') {
+  const { pageTree, ...page } = data
+  if (page.url === '/') {
     return (
       <>
         <DocsHomeHeader />
         <main className="flex-1 px-4 md:px-6">
-          <Suspense>{homeLoader.useContent(path, undefined)}</Suspense>
+          <Suspense>
+            <HomeContent path={page.path} />
+          </Suspense>
         </main>
         <SiteFooter />
       </>
@@ -135,7 +132,7 @@ function Page() {
       sidebar={{ collapsible: false }}
     >
       <Suspense>
-        {clientLoader.useContent(path, { markdownUrl, path, titles, url })}
+        <DocsContent {...page} />
       </Suspense>
     </DocsLayout>
   )
