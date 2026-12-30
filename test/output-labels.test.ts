@@ -185,7 +185,9 @@ test('a host that sets no new label keeps the English', async () => {
     const copy = await plain.editor.clipboardSnapshot()
     expect(copy.text).toContain('[Image: image unavailable]')
     expect(copy.text).toContain('[Photo: image unavailable]')
-    expect(copy.html).toContain('alt="Mermaid diagram: flowchart LR\nA --> B"')
+    expect(copy.html).toContain(
+      'alt="Mermaid diagram: flowchart LR\nA --&gt; B"',
+    )
     withFiles.editor.loadDocument({ ...input, text: `${cards}\n\n${diagram}` })
     const cardCopy = await withFiles.editor.clipboardSnapshot()
     expect(cardCopy.text).toContain('[File: Gone (unavailable)]')

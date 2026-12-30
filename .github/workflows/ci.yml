@@ -53,7 +53,7 @@ jobs:
         with:
           # check-comments diffs the pull request against its base.
           fetch-depth: 0
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '26'
       - if: ${{ github.event_name == 'pull_request' }}
@@ -64,8 +64,8 @@ jobs:
       # The lane rules gate every other job, so their tests always run.
       - run: node --test scripts/ci-scope.test.mjs scripts/check-comments.test.mjs
       - if: ${{ needs.changes.outputs.editor != 'true' }}
-        run: npx --yes prettier@3.9.9 --check .
-      - run: npm install --global pnpm@11.0.9
+        run: npx --yes prettier@3.10.3 --check .
+      - run: npm install --global pnpm@12.31.0
         if: ${{ needs.changes.outputs.editor == 'true' }}
       - run: pnpm install --frozen-lockfile --filter @withmarfa/inkkit
         if: ${{ needs.changes.outputs.editor == 'true' }}
@@ -109,10 +109,10 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '26'
-      - run: npm install --global pnpm@11.0.9
+      - run: npm install --global pnpm@12.31.0
       - run: pnpm install --frozen-lockfile --filter @withmarfa/inkkit
       - run: pnpm exec vitest run --shard=${{ matrix.shard }}
 
@@ -128,10 +128,10 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '26'
-      - run: npm install --global pnpm@11.0.9
+      - run: npm install --global pnpm@12.31.0
       - run: pnpm install --frozen-lockfile --filter @withmarfa/inkkit
       # The Ubuntu image already has Chromium's libraries; skipping apt avoids a mirror that stalls.
       - run: node scripts/install-browsers.mjs --no-deps chromium
@@ -158,10 +158,10 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '26'
-      - run: npm install --global pnpm@11.0.9
+      - run: npm install --global pnpm@12.31.0
       - run: pnpm install --frozen-lockfile --filter @withmarfa/inkkit
       - run: node scripts/install-browsers.mjs webkit
         timeout-minutes: 17
@@ -182,10 +182,10 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '26'
-      - run: npm install --global pnpm@11.0.9
+      - run: npm install --global pnpm@12.31.0
       - run: pnpm install --frozen-lockfile --filter @withmarfa/inkkit
       - run: node scripts/install-browsers.mjs --no-deps chromium
         timeout-minutes: 17
@@ -206,10 +206,10 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '26'
-      - run: npm install --global pnpm@11.0.9
+      - run: npm install --global pnpm@12.31.0
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
       - run: pnpm test:docs

@@ -144,3 +144,12 @@ for (const source of [
     load(source)
     expect(editor.snapshot().text).toBe(source)
   })
+
+test('formatting part of a bold word writes no character references', () => {
+  load('See **kept** end\n')
+  const { snapshotId, text } = editor.textSnapshot()
+  const from = text.indexOf('pt')
+  editor.selectTextRange({ snapshotId, from, to: from + 2 })
+  editor.format('italic')
+  expect(saved()).toBe('See **ke*pt*** end\n')
+})

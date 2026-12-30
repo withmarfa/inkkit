@@ -7,17 +7,20 @@ import {
 import type { Ctx, MilkdownPlugin } from '@milkdown/kit/ctx'
 import type { Node as ProseNode } from '@milkdown/kit/prose/model'
 import {
+  codeLineEndPlugin,
   commonmark,
   docSchema,
   hardbreakClearMarkPlugin,
   hardbreakSchema,
   hardbreakKeymap,
+  headingBreakPlugin,
   headingSchema,
   htmlSchema,
   imageSchema,
   paragraphSchema,
   remarkInlineLinkPlugin,
   remarkLineBreak,
+  remarkMarker,
   syncHeadingIdPlugin,
   syncListOrderPlugin,
   createCodeBlockInputRule,
@@ -560,19 +563,16 @@ function remarkDialect(this: Processor) {
   add('toMarkdownExtensions', gfmAutolinkLiteralToMarkdown())
   add('toMarkdownExtensions', gfmTableToMarkdown())
   add('toMarkdownExtensions', {
-    // A bare destination starting with `<` reads back as bracketed, and an entity in a definition reads back as its character.
-    unsafe: [
-      { character: '<', inConstruct: 'destinationRaw' },
-      {
-        character: '&',
-        after: '[#A-Za-z]',
-        inConstruct: [
-          'destinationRaw',
-          'destinationLiteral',
-          'titleQuote',
-          'titleApostrophe',
-        ],
-      },
+    // A bare destination starting with `<` reads back as bracketed.
+    unsafe: [{ character: '<', inConstruct: 'destinationRaw' }],
+    // mdast-util-to-markdown 2.2.2 keeps a dash rule a blank line from the text before it, but a rule inside a block is written with underscores, which cannot read as a setext underline.
+    join: [
+      (_left, right, parent) =>
+        right.type === 'thematicBreak' &&
+        parent.type === 'listItem' &&
+        !parent.spread
+          ? 0
+          : undefined,
     ],
     handlers: {
       break(node, parent, state, info) {
@@ -664,18 +664,34 @@ const preservingSoftBreaks = $remark(
   },
 )
 
-// Dropped from the preset: inline links (references keep their authored form), HTML, the break plugins replaced below, InkKit's own code-block rule for typed fences, the list order plugin (replaced by `listOrder`), and the heading ID plugin, whose second transaction per heading edit would count as two revisions (preset-commonmark 7.22.3).
+// Dropped from the preset: inline links (references keep their authored form), HTML, the break plugins replaced below, InkKit's own code-block rule for typed fences, the list order plugin (replaced by `listOrder`), the marker plugin, whose writers replace the canonical spelling of a new or moved block (replaced by `markMarkers`), and the plugins that answer an edit with a second transaction of their own, which would count as two revisions: heading IDs, heading breaks and code line ends (preset-commonmark 7.28.1).
 const commonmarkWithLiteralReferences = commonmark.filter(
   (plugin) =>
     !remarkInlineLinkPlugin.includes(plugin) &&
     !(htmlSchema as readonly MilkdownPlugin[]).includes(plugin) &&
     !remarkLineBreak.includes(plugin) &&
+    !remarkMarker.includes(plugin) &&
     plugin !== hardbreakClearMarkPlugin &&
     !hardbreakKeymap.some((part) => part === plugin) &&
     plugin !== syncHeadingIdPlugin &&
+    plugin !== headingBreakPlugin &&
+    plugin !== codeLineEndPlugin &&
     plugin !== syncListOrderPlugin &&
     plugin !== createCodeBlockInputRule,
 )
+
+// Adjacent marks of one kind stay apart when their markers differ, as in `__a__**b**`.
+const markMarkers = $remark('inkkitMarkMarkers', () => () => (tree, file) => {
+  const source = String(file)
+  const walk = (node: Nodes) => {
+    if (node.type === 'strong' || node.type === 'emphasis')
+      Object.assign(node, {
+        marker: source.charAt(node.position!.start.offset!),
+      })
+    if ('children' in node) node.children.forEach(walk)
+  }
+  walk(tree as Nodes)
+})
 
 const inlineSource = htmlSchema.extendSchema((previous) => (ctx) => {
   const schema = previous(ctx)
@@ -864,23 +880,24 @@ const preserveSpacerParagraphs = paragraphSchema.extendSchema(
           const last = node.lastChild
           // A final break inside an HTML mark pair is followed by the closing tag, so the paragraph keeps it.
           const beforeTag = last && closesInMark(last)
-          if (beforeTag) {
-            state.openNode('paragraph')
-            state.next(node.content)
-            state.closeNode()
-            return
-          }
-          if (last && endsInDelimitedPair(last)) {
+          if (!beforeTag && last && endsInDelimitedPair(last)) {
             state.openNode('paragraph')
             state.next(node.content)
             state.closeNode()
             tagsInsideDelimiters(state.top()!.children!.at(-1)!)
             return
           }
-          if (last?.type.name === 'hardbreak') {
+          if (!beforeTag && last?.type.name === 'hardbreak') {
             state.openNode('paragraph')
             state.next(node.content.cut(0, node.content.size - last.nodeSize))
             state.addNode('html', undefined, '<br />')
+            state.closeNode()
+            return
+          }
+          // The preset's writer also drops a break and the spaces after it (preset-commonmark 7.28.1).
+          if (last) {
+            state.openNode('paragraph')
+            state.next(node.content)
             state.closeNode()
             return
           }
@@ -950,6 +967,8 @@ const visibleSoftbreaks = hardbreakSchema.extendSchema((base) => (ctx) => {
   const schema = base(ctx)
   return {
     ...schema,
+    // The preset lets ProseMirror turn newlines in pasted HTML into breaks, which InkKit's import reads itself (preset-commonmark 7.28.1).
+    linebreakReplacement: false,
     attrs: { ...schema.attrs, isHTML: { default: false } },
     parseDOM: [
       {
@@ -1210,6 +1229,14 @@ export const tables: MilkdownPlugin[] = [
   exitTable,
 ].flat()
 
+const documentWithSource = docSchema.extendSchema((base) => (ctx) => {
+  const schema = base(ctx)
+  return {
+    ...schema,
+    attrs: { ...schema.attrs, [sourceAttribute]: { default: null } },
+  }
+})
+
 export function createDialect(
   images: boolean,
   wikiLinks = false,
@@ -1230,13 +1257,8 @@ export function createDialect(
     listOrder,
     inlineSource,
     preservingSoftBreaks,
-    $node('doc', () => ({
-      ...docSchema.schema,
-      attrs: {
-        ...docSchema.schema.attrs,
-        [sourceAttribute]: { default: null },
-      },
-    })),
+    markMarkers,
+    documentWithSource,
     references,
     wikiLinks ? [wikiLinkSchema, wikiLinkComposition, wikiLinkInputRule] : [],
     wikiLinks || files ? referenceTableContext : [],

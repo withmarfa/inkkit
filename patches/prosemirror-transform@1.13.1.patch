@@ -1,0 +1,40 @@
+diff --git a/dist/index.cjs b/dist/index.cjs
+index c7cbb2912e857165d47dfbae38a85e0ed06ee9f2..4be01f0a2c0f06b566d7546929749f85767a48cb 100644
+--- a/dist/index.cjs
++++ b/dist/index.cjs
+@@ -963,7 +963,7 @@ function _removeMark(tr, from, to, mark) {
+   var matched = [],
+     step = 0;
+   tr.doc.nodesBetween(from, to, function (node, pos) {
+-    if (!node.isInline || !node.isAtom) return;
++    if (!node.isInline) return;
+     step++;
+     var toRemove = null;
+     if (mark instanceof prosemirrorModel.MarkType) {
+diff --git a/dist/index.js b/dist/index.js
+index 87279afc72e6fae03221bdb068f26b0872964d76..ea82f1798a86571c6e7980ca5b2a9e0568c297ed 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -1059,7 +1059,7 @@ function addMark(tr, from, to, mark) {
+ function removeMark(tr, from, to, mark) {
+     let matched = [], step = 0;
+     tr.doc.nodesBetween(from, to, (node, pos) => {
+-        if (!node.isInline || !node.isAtom)
++        if (!node.isInline)
+             return;
+         step++;
+         let toRemove = null;
+diff --git a/src/mark.ts b/src/mark.ts
+index 9589445039869049faf78a8c69455175d84edf02..96e1306811bbd1c58f4f46eeb45883b5048bd741 100644
+--- a/src/mark.ts
++++ b/src/mark.ts
+@@ -21,7 +21,8 @@ export function addMark(tr: Transform, from: number, to: number, mark: Mark) {
+ export function removeMark(tr: Transform, from: number, to: number, mark?: Mark | MarkType | null) {
+   let matched: {style: Mark, from: number, to: number, step: number}[] = [], step = 0
+   tr.doc.nodesBetween(from, to, (node, pos) => {
+-    if (!node.isInline || !node.isAtom) return
++    // An inline node with content, such as a comment, can carry the mark too.
++    if (!node.isInline) return
+     step++
+     let toRemove = null
+     if (mark instanceof MarkType) {

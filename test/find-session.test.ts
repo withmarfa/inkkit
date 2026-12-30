@@ -408,11 +408,15 @@ test('source mode counts and replaces over the displayed text', () =>
 
 test('a handler that throws does not break the session', () =>
   run(async (editor) => {
+    const report = vi.spyOn(globalThis, 'reportError').mockReturnValue()
+    const failure = new Error('host failure')
     const session = editor.findSession(() => {
-      throw new Error('host failure')
+      throw failure
     })
     expect(session.find('cat')).toBe(true)
     expect(session.state().total).toBe(4)
+    expect(report).toHaveBeenCalledWith(failure)
+    report.mockRestore()
   }))
 
 test('closing a session after the editor is destroyed does nothing, and so does closing twice', async () => {

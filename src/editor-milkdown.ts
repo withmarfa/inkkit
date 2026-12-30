@@ -318,9 +318,9 @@ function markdownInputRules(ctx: Ctx): void {
     if (formatNeutralRules.has(rule)) continue
     const held = rule as InputRule & { handler: RuleHandler }
     const handler = held.handler
-    held.handler = (state, match, start, end) =>
+    held.handler = (state, match, start, end, text) =>
       formatInput(ctx).markdownInput()
-        ? handler(state, match, start, end)
+        ? handler(state, match, start, end, text)
         : null
   }
 }
