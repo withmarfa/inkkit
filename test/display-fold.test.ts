@@ -740,6 +740,32 @@ test('moving a folded heading keeps its fold through undo and redo', () =>
     }
   }))
 
+test('undoing and redoing several edits in a row returns to each selection and opens no fold', () =>
+  withEditor(fold, (mounted) => {
+    const { editor } = mounted
+    load(mounted, 'Intro\n\n# One\n\nBody\n\n# Two\n\nLast\n\nEnd\n')
+    toggleOf(mounted, 'One').click()
+    const states: unknown[] = []
+    const state = () => ({
+      text: editor.snapshot().text,
+      selection: view(mounted).state.selection.toJSON(),
+      hidden: hidden(mounted),
+    })
+    expect(editor.find('One')).toBe(true)
+    states.push(state())
+    expect(editor.moveBlock('up')).toBe(true)
+    expect(editor.find('End')).toBe(true)
+    states.push(state())
+    expect(editor.moveBlock('up')).toBe(true)
+    states.push(state())
+    let at = 2
+    for (const direction of 'uurruurrur') {
+      at += direction === 'u' ? -1 : 1
+      expect(direction === 'u' ? editor.undo() : editor.redo()).toBe(true)
+      expect(state(), `step to ${at}`).toEqual(states[at])
+    }
+  }))
+
 test('an edit in an open section reads the document no more often for more folded sections', () =>
   withEditor(fold, (mounted) => {
     // Reads of the top-level blocks while the state takes one typed character, with every section

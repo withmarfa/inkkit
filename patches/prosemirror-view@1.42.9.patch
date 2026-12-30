@@ -1,8 +1,8 @@
 diff --git a/dist/index.cjs b/dist/index.cjs
-index d52a5260a7b9924b2865053ea1e8c6484225277b..729e5bd6b82174bedd6eda179cc6fa8f10307be0 100644
+index 3182a2c995b6ee655dfff2dd77446d37c6c0b396..3f3e90ac0156174f91b4a5e9d3c8e5be13b9d0b2 100644
 --- a/dist/index.cjs
 +++ b/dist/index.cjs
-@@ -1421,7 +1421,7 @@ var NodeViewDesc = function (_ViewDesc4) {
+@@ -1432,7 +1432,7 @@ var NodeViewDesc = function (_ViewDesc4) {
    }, {
      key: "update",
      value: function update(node, outerDeco, innerDeco, view) {
@@ -11,34 +11,8 @@ index d52a5260a7b9924b2865053ea1e8c6484225277b..729e5bd6b82174bedd6eda179cc6fa8f
        this.updateInner(node, outerDeco, innerDeco, view);
        return true;
      }
-@@ -2961,6 +2961,7 @@ var InputState = _createClass(function InputState() {
-   this.lastIOSEnter = 0;
-   this.lastIOSEnterFallbackTimeout = -1;
-   this.lastFocus = 0;
-+  this.focusTimeout = -1;
-   this.lastTouch = 0;
-   this.lastChromeDelete = 0;
-   this.composing = false;
-@@ -2997,6 +2998,7 @@ function setSelectionOrigin(view, origin) {
-   view.input.lastSelectionTime = Date.now();
- }
- function destroyInput(view) {
-+  clearTimeout(view.input.focusTimeout);
-   if (view.input.mouseDown) view.input.mouseDown.done();
-   view.domObserver.stop();
-   for (var type in view.input.eventHandlers) view.dom.removeEventListener(type, view.input.eventHandlers[type]);
-@@ -3027,12 +3029,20 @@ function _dispatchEvent(view, event) {
- }
- editHandlers.keydown = function (view, _event) {
-   var event = _event;
-+  if (![16, 17, 18, 91, 92, 93].includes(event.keyCode)) {
-+    clearTimeout(view.input.focusTimeout);
-+    view.input.focusTimeout = -1;
-+  }
-   view.input.shiftKey = event.keyCode == 16 || event.shiftKey;
-   if (inOrNearComposition(view)) return;
-   view.input.lastKeyCode = event.keyCode;
-   view.input.lastKeyCodeTime = Date.now();
+@@ -3058,6 +3058,10 @@ editHandlers.keydown = function (view, _event) {
+   view.input.lastKeyDispatched = false;
    if (android && chrome && event.keyCode == 13) return;
    if (event.keyCode != 229) view.domObserver.forceFlush();
 +  if (event.keyCode != 229 && ![16, 17, 18, 91, 92, 93].includes(event.keyCode)) {
@@ -48,24 +22,16 @@ index d52a5260a7b9924b2865053ea1e8c6484225277b..729e5bd6b82174bedd6eda179cc6fa8f
    if (ios && event.keyCode == 13 && !event.ctrlKey && !event.altKey && !event.metaKey) {
      var now = Date.now();
      view.input.lastIOSEnter = now;
-@@ -3681,12 +3691,15 @@ handlers.focus = function (view) {
-     view.dom.classList.add("ProseMirror-focused");
-     view.domObserver.start();
-     view.focused = true;
--    setTimeout(function () {
-+    view.input.focusTimeout = setTimeout(function () {
-+      view.input.focusTimeout = -1;
-       if (view.docView && view.hasFocus() && !view.domObserver.currentSelection.eq(view.domSelectionRange())) selectionToDOM(view);
-     }, 20);
+@@ -3708,7 +3712,7 @@ handlers.focus = function (view) {
+         focusOffset = startSel.focusOffset;
+       setTimeout(function () {
+         var newSel = view.domSelectionRange();
+-        if (newSel.focusNode == focusNode && newSel.focusOffset == focusOffset && view.docView && view.hasFocus()) selectionToDOM(view);
++        if (view.input.lastFocus && newSel.focusNode == focusNode && newSel.focusOffset == focusOffset && view.docView && view.hasFocus()) selectionToDOM(view);
+       }, 20);
+     }
    }
- };
- handlers.blur = function (view, _event) {
-+  clearTimeout(view.input.focusTimeout);
-+  view.input.focusTimeout = -1;
-   var event = _event;
-   if (view.focused) {
-     view.domObserver.stop();
-@@ -3995,15 +4008,21 @@ var DecorationSet = function () {
+@@ -4044,15 +4048,21 @@ var DecorationSet = function () {
        if (this == empty) return this;
        if (node.isLeaf) return DecorationSet.empty;
        var child, local;
@@ -94,10 +60,10 @@ index d52a5260a7b9924b2865053ea1e8c6484225277b..729e5bd6b82174bedd6eda179cc6fa8f
              to = Math.min(end, dec.to) - start;
            if (from < to) (local || (local = [])).push(dec.copy(from, to));
 diff --git a/dist/index.js b/dist/index.js
-index dc0d117b85e1da3eae915b4d8ff8e5e604683861..f6d099e77f0eabf23cb6795200f92af655c4f20b 100644
+index e7afadb77457943de14e5108aaee7c60f0c590d2..b32e04aaa97613d3265fe994ee6e12be265e4a0c 100644
 --- a/dist/index.js
 +++ b/dist/index.js
-@@ -1481,7 +1481,7 @@ class NodeViewDesc extends ViewDesc {
+@@ -1489,7 +1489,7 @@ class NodeViewDesc extends ViewDesc {
      // do so and return true.
      update(node, outerDeco, innerDeco, view) {
          if (this.dirty == NODE_DIRTY ||
@@ -106,63 +72,27 @@ index dc0d117b85e1da3eae915b4d8ff8e5e604683861..f6d099e77f0eabf23cb6795200f92af6
              return false;
          this.updateInner(node, outerDeco, innerDeco, view);
          return true;
-@@ -3132,6 +3132,7 @@ class InputState {
-         this.lastIOSEnter = 0;
-         this.lastIOSEnterFallbackTimeout = -1;
-         this.lastFocus = 0;
-+    this.focusTimeout = -1;
-         this.lastTouch = 0;
-         this.lastChromeDelete = 0;
-         this.composing = false;
-@@ -3169,6 +3170,7 @@ function setSelectionOrigin(view, origin) {
-     view.input.lastSelectionTime = Date.now();
- }
- function destroyInput(view) {
-+    clearTimeout(view.input.focusTimeout);
-     if (view.input.mouseDown)
-         view.input.mouseDown.done();
-     view.domObserver.stop();
-@@ -3208,6 +3210,10 @@ function dispatchEvent(view, event) {
- }
- editHandlers.keydown = (view, _event) => {
-     let event = _event;
-+    if (![16, 17, 18, 91, 92, 93].includes(event.keyCode)) {
-+        clearTimeout(view.input.focusTimeout);
-+        view.input.focusTimeout = -1;
-+    }
-     view.input.shiftKey = event.keyCode == 16 || event.shiftKey;
-     if (inOrNearComposition(view))
-         return;
-@@ -3220,6 +3226,10 @@ editHandlers.keydown = (view, _event) => {
+@@ -3242,6 +3242,10 @@ editHandlers.keydown = (view, _event) => {
          return;
      if (event.keyCode != 229)
          view.domObserver.forceFlush();
 +    if (event.keyCode != 229 && ![16, 17, 18, 91, 92, 93].includes(event.keyCode)) {
-+      view.domObserver.flush();
-+      view.input.lastFocus = 0;
++        view.domObserver.flush();
++        view.input.lastFocus = 0;
 +    }
      // On iOS, if we preventDefault enter key presses, the virtual
      // keyboard gets confused. So the hack here is to set a flag that
      // makes the DOM change code recognize that what just happens should
-@@ -3927,13 +3937,16 @@ handlers.focus = view => {
-         view.dom.classList.add("ProseMirror-focused");
-         view.domObserver.start();
-         view.focused = true;
--        setTimeout(() => {
-+        view.input.focusTimeout = setTimeout(() => {
-+            view.input.focusTimeout = -1;
-             if (view.docView && view.hasFocus() && !view.domObserver.currentSelection.eq(view.domSelectionRange()))
-                 selectionToDOM(view);
-         }, 20);
-     }
- };
- handlers.blur = (view, _event) => {
-+    clearTimeout(view.input.focusTimeout);
-+    view.input.focusTimeout = -1;
-     let event = _event;
-     if (view.focused) {
-         view.domObserver.stop();
-@@ -4298,16 +4311,18 @@ class DecorationSet {
+@@ -3954,7 +3958,7 @@ handlers.focus = view => {
+             let { focusNode, focusOffset } = startSel;
+             setTimeout(() => {
+                 let newSel = view.domSelectionRange();
+-                if (newSel.focusNode == focusNode && newSel.focusOffset == focusOffset && view.docView && view.hasFocus())
++                if (view.input.lastFocus && newSel.focusNode == focusNode && newSel.focusOffset == focusOffset && view.docView && view.hasFocus())
+                     selectionToDOM(view);
+             }, 20);
+         }
+@@ -4348,16 +4352,18 @@ class DecorationSet {
          if (node.isLeaf)
              return DecorationSet.empty;
          let child, local;
@@ -191,10 +121,10 @@ index dc0d117b85e1da3eae915b4d8ff8e5e604683861..f6d099e77f0eabf23cb6795200f92af6
                  if (from < to)
                      (local || (local = [])).push(dec.copy(from, to));
 diff --git a/src/decoration.ts b/src/decoration.ts
-index 31ee3700a3da54a83f37c61a5a2e1c874d5e1ece..bd42cacc172313ecc6e16e152656df61c2a1b839 100644
+index d917b4a654a4cef7073fbeccd643f88cb38fc2c3..1773e0cc540e217b6c476f97328818a2a1f316e8 100644
 --- a/src/decoration.ts
 +++ b/src/decoration.ts
-@@ -433,14 +433,20 @@ export class DecorationSet implements DecorationSource {
+@@ -454,14 +454,20 @@ export class DecorationSet implements DecorationSource {
      if (node.isLeaf) return DecorationSet.empty
  
      let child, local: Decoration[] | undefined
@@ -222,42 +152,15 @@ index 31ee3700a3da54a83f37c61a5a2e1c874d5e1ece..bd42cacc172313ecc6e16e152656df61
          if (from < to) (local || (local = [])).push(dec.copy(from, to))
        }
 diff --git a/src/input.ts b/src/input.ts
-index b385cc19d572f49ce00b3335c9a5c9b35da3fab5..ad561edc8edc67c4e80d1424a2cdcfe2c804890b 100644
+index 69aa7aaf1c4741be2040423d3d29a26fcb63e6d2..891d7c9a068a86e362341b2455ac93bc333e0108 100644
 --- a/src/input.ts
 +++ b/src/input.ts
-@@ -27,6 +27,7 @@ export class InputState {
-   lastIOSEnter = 0
-   lastIOSEnterFallbackTimeout = -1
-   lastFocus = 0
-+  focusTimeout = -1
-   lastTouch = 0
-   lastChromeDelete = 0
-   composing = false
-@@ -66,6 +67,7 @@ function setSelectionOrigin(view: EditorView, origin: string) {
- }
- 
- export function destroyInput(view: EditorView) {
-+  clearTimeout(view.input.focusTimeout)
-   if (view.input.mouseDown) view.input.mouseDown.done()
-   view.domObserver.stop()
-   for (let type in view.input.eventHandlers)
-@@ -106,6 +108,12 @@ export function dispatchEvent(view: EditorView, event: Event) {
- 
- editHandlers.keydown = (view: EditorView, _event: Event) => {
-   let event = _event as KeyboardEvent
-+  // A native caret move can precede its selectionchange event. Do not let
-+  // the deferred focus correction replace the user's new selection.
-+  if (![16, 17, 18, 91, 92, 93].includes(event.keyCode)) {
-+    clearTimeout(view.input.focusTimeout)
-+    view.input.focusTimeout = -1
-+  }
-   view.input.shiftKey = event.keyCode == 16 || event.shiftKey
-   if (inOrNearComposition(view, event)) return
-   view.input.lastKeyCode = event.keyCode
-@@ -115,6 +123,10 @@ editHandlers.keydown = (view: EditorView, _event: Event) => {
+@@ -125,6 +125,12 @@ editHandlers.keydown = (view: EditorView, _event: Event) => {
    // and handling them eagerly tends to corrupt the input.
    if (browser.android && browser.chrome && event.keyCode == 13) return
    if (event.keyCode != 229) view.domObserver.forceFlush()
++  // A native caret move can precede its selectionchange event. Read it now,
++  // and do not let the deferred focus correction replace the next one.
 +  if (event.keyCode != 229 && ![16, 17, 18, 91, 92, 93].includes(event.keyCode)) {
 +    view.domObserver.flush()
 +    view.input.lastFocus = 0
@@ -265,30 +168,20 @@ index b385cc19d572f49ce00b3335c9a5c9b35da3fab5..ad561edc8edc67c4e80d1424a2cdcfe2
  
    // On iOS, if we preventDefault enter key presses, the virtual
    // keyboard gets confused. So the hack here is to set a flag that
-@@ -839,7 +851,8 @@ handlers.focus = view => {
-     view.dom.classList.add("ProseMirror-focused")
-     view.domObserver.start()
-     view.focused = true
--    setTimeout(() => {
-+    view.input.focusTimeout = setTimeout(() => {
-+      view.input.focusTimeout = -1
-       if (view.docView && view.hasFocus() && !view.domObserver.currentSelection.eq(view.domSelectionRange()))
-         selectionToDOM(view)
-     }, 20)
-@@ -847,6 +860,8 @@ handlers.focus = view => {
- }
- 
- handlers.blur = (view, _event) => {
-+  clearTimeout(view.input.focusTimeout)
-+  view.input.focusTimeout = -1
-   let event = _event as FocusEvent
-   if (view.focused) {
-     view.domObserver.stop()
+@@ -854,7 +860,7 @@ handlers.focus = view => {
+       let {focusNode, focusOffset} = startSel
+       setTimeout(() => {
+         let newSel = view.domSelectionRange()
+-        if (newSel.focusNode == focusNode && newSel.focusOffset == focusOffset && view.docView && view.hasFocus())
++        if (view.input.lastFocus && newSel.focusNode == focusNode && newSel.focusOffset == focusOffset && view.docView && view.hasFocus())
+           selectionToDOM(view)
+       }, 20)
+     }
 diff --git a/src/viewdesc.ts b/src/viewdesc.ts
-index 226a161dcdfb26051cd5c19518a9c9336eef560d..a39a9532dbb005a3d6f5b97482ea41c710cf2b7c 100644
+index 461d16a4d05a2a17cc1ba41bc016c14c2f92a21d..ff9c5d286db51b77fd36b9cb237bdd3f52c9c569 100644
 --- a/src/viewdesc.ts
 +++ b/src/viewdesc.ts
-@@ -871,8 +871,10 @@ export class NodeViewDesc extends ViewDesc {
+@@ -876,8 +876,10 @@ export class NodeViewDesc extends ViewDesc {
    // If this desc must be updated to match the given node decoration,
    // do so and return true.
    update(node: Node, outerDeco: readonly Decoration[], innerDeco: DecorationSource, view: EditorView) {

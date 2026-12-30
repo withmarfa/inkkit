@@ -1,7 +1,7 @@
 import { editorViewCtx } from '@milkdown/kit/core'
 import type { Ctx } from '@milkdown/kit/ctx'
 import type { Node as ProseNode } from '@milkdown/kit/prose/model'
-import type { EditorState, Plugin } from '@milkdown/kit/prose/state'
+import type { EditorState, Plugin, Selection } from '@milkdown/kit/prose/state'
 import type { EditorView } from '@milkdown/kit/prose/view'
 import {
   closeHistory,
@@ -93,6 +93,11 @@ export class SourceHistory {
   private historyDirection?: 'undo' | 'redo'
   private lastSourceInput = 0
   private syncingSource = false
+  // The selections around the formatted steps taken in a row; `at` is the current one.
+  private visited: { selections: Selection[]; at: number } = {
+    selections: [],
+    at: 0,
+  }
 
   constructor(private readonly runtime: HistoryRuntime) {}
 
@@ -110,6 +115,7 @@ export class SourceHistory {
     this.undoneSteps = []
     this.formattedUndone = 0
     this.formattedRedoLimit = undefined
+    this.visited = { selections: [], at: 0 }
   }
 
   modeChanged(): void {
@@ -347,11 +353,26 @@ export class SourceHistory {
     const before = view.state
     const previous = this.historyDirection
     this.historyDirection = direction
+    const current = this.visited.selections[this.visited.at]
+    if (current?.$from.doc !== before.doc || !current.eq(before.selection))
+      this.visited = { selections: [before.selection], at: 0 }
+    const { selections, at } = this.visited
+    const next = direction === 'undo' ? at + 1 : at - 1
+    const known = selections[next]
     try {
       const command = direction === 'undo' ? undoHistory : redoHistory
-      command(before, view.dispatch)
+      command(before, (tr) => {
+        // After the first step, prosemirror-history 1.5.3 selects the end of the change, which can lie in a block nobody edited and open a folded heading.
+        if (known && tr.doc.eq(known.$from.doc))
+          tr.setSelection(known.getBookmark().resolve(tr.doc))
+        view.dispatch(tr)
+      })
       // A history command can return true even if dispatch refused its edit.
-      return view.state !== before
+      if (view.state === before) return false
+      if (next < 0) selections.unshift(view.state.selection)
+      else selections[next] = view.state.selection
+      this.visited.at = Math.max(next, 0)
+      return true
     } finally {
       this.historyDirection = previous
     }

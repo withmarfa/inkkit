@@ -89,10 +89,17 @@ for (const text of ['Background document', 'Béfore 😀 after\r\n']) {
   })
 }
 
-test('focus still restores the model selection when no input intervenes', async () => {
-  const surface = await mount()
+// The browser can place its own caret as the surface takes focus.
+function refocusAtEnd(surface: HTMLElement) {
+  surface.blur()
   const node = surface.querySelector('p')!.firstChild!
   window.getSelection()!.collapse(node, node.textContent!.length)
+  surface.focus()
+}
+
+test('focus still restores the model selection when no input intervenes', async () => {
+  const surface = await mount()
+  refocusAtEnd(surface)
   vi.advanceTimersByTime(20)
   expect(window.getSelection()!.anchorOffset).toBe(1)
   expect(editor!.textSnapshot().selection).toMatchObject({ from: 1, to: 1 })
@@ -100,14 +107,52 @@ test('focus still restores the model selection when no input intervenes', async 
 
 test('a modifier alone still allows the pending focus correction', async () => {
   const surface = await mount()
+  refocusAtEnd(surface)
   surface.dispatchEvent(
     new KeyboardEvent('keydown', { key: 'Shift', keyCode: 16, bubbles: true }),
   )
-  const node = surface.querySelector('p')!.firstChild!
-  window.getSelection()!.collapse(node, node.textContent!.length)
   vi.advanceTimersByTime(20)
   expect(window.getSelection()!.anchorOffset).toBe(1)
   expect(editor!.snapshot().text).toBe('Background document')
+})
+
+test('a caret placed after focus wins over the pending focus correction', async () => {
+  const surface = await mount()
+  refocusAtEnd(surface)
+  const node = surface.querySelector('p')!.firstChild!
+  window.getSelection()!.collapse(node, 5)
+  vi.advanceTimersByTime(20)
+  expect(window.getSelection()!.anchorOffset).toBe(5)
+})
+
+test('a caret key back to where focus put the caret wins over the pending correction', async () => {
+  const surface = await mount()
+  refocusAtEnd(surface)
+  const selection = window.getSelection()!
+  const { anchorNode, anchorOffset } = selection
+  surface.dispatchEvent(
+    new KeyboardEvent('keydown', {
+      key: 'ArrowDown',
+      keyCode: 40,
+      metaKey: true,
+      bubbles: true,
+      cancelable: true,
+    }),
+  )
+  selection.collapse(anchorNode, anchorOffset)
+  vi.advanceTimersByTime(20)
+  expect([selection.anchorNode, selection.anchorOffset]).toEqual([
+    anchorNode,
+    anchorOffset,
+  ])
+})
+
+test('destroying the editor drops the pending focus correction', async () => {
+  const surface = await mount()
+  refocusAtEnd(surface)
+  editor!.destroy()
+  editor = undefined
+  expect(() => vi.advanceTimersByTime(20)).not.toThrow()
 })
 
 test('a composition key does not restore a stale focus selection', async () => {
