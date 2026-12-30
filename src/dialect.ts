@@ -7,6 +7,7 @@ import {
 import type { Ctx, MilkdownPlugin } from '@milkdown/kit/ctx'
 import type { Node as ProseNode } from '@milkdown/kit/prose/model'
 import {
+  bulletListSchema,
   codeLineEndPlugin,
   commonmark,
   docSchema,
@@ -17,6 +18,7 @@ import {
   headingSchema,
   htmlSchema,
   imageSchema,
+  orderedListSchema,
   paragraphSchema,
   remarkInlineLinkPlugin,
   remarkLineBreak,
@@ -693,6 +695,20 @@ const markMarkers = $remark('inkkitMarkMarkers', () => () => (tree, file) => {
   walk(tree as Nodes)
 })
 
+// The preset stores a list's marker or delimiter, which only `remarkMarker` reads back, so a pasted one would make the import flatten the list (preset-commonmark 7.28.1).
+const listsWithoutMarkers = [
+  bulletListSchema.extendSchema((base) => (ctx) => {
+    const schema = base(ctx)
+    const { marker, ...attrs } = schema.attrs!
+    return { ...schema, attrs }
+  }),
+  orderedListSchema.extendSchema((base) => (ctx) => {
+    const schema = base(ctx)
+    const { delimiter, ...attrs } = schema.attrs!
+    return { ...schema, attrs }
+  }),
+].flat()
+
 const inlineSource = htmlSchema.extendSchema((previous) => (ctx) => {
   const schema = previous(ctx)
   return {
@@ -1254,6 +1270,7 @@ export function createDialect(
     createLiteralPreservation(images || files),
     commonmarkWithLiteralReferences,
     listOrder,
+    listsWithoutMarkers,
     inlineSource,
     preservingSoftBreaks,
     markMarkers,
