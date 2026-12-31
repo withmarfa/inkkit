@@ -68,6 +68,7 @@ type ViewState = 'properties' | 'editing'
 interface FrontMatterState {
   display: FrontMatterDisplay
   ready: boolean
+  wikiLinks: boolean
 }
 
 type PropertyReader = (
@@ -118,13 +119,12 @@ function shownProperties(
 
 function shownBlock(
   state: EditorState,
-  wikiLinks: boolean,
 ): { node: ProseNode; properties: Property[] } | undefined {
   const plugin = frontMatterKey.getState(state)
   if (plugin?.display !== 'properties' || !plugin.ready) return undefined
   const node = state.doc.firstChild
   if (!node) return undefined
-  const properties = shownProperties(node, wikiLinks)
+  const properties = shownProperties(node, plugin.wikiLinks)
   return properties ? { node, properties } : undefined
 }
 
@@ -134,11 +134,16 @@ function editing(state: EditorState, node: ProseNode): boolean {
   return inside(anchor) || inside(head)
 }
 
+export function hiddenFrontMatter(state: EditorState): ProseNode | undefined {
+  const node = shownBlock(state)?.node
+  return node && !editing(state, node) ? node : undefined
+}
+
 function afterFrontMatter(state: EditorState, node: ProseNode) {
   return Selection.findFrom(state.doc.resolve(node.nodeSize), 1, true)
 }
 
-function editingPosition(node: ProseNode): number {
+export function editingPosition(node: ProseNode): number {
   const text = node.textContent
   return 1 + text.lastIndexOf('\n')
 }
@@ -388,7 +393,6 @@ class FrontMatterView implements NodeView {
 /** Only the drawing changes: the block stays the same literal block, saved as written. */
 export function frontMatter(runtime: FrontMatterRuntime) {
   return $prose((ctx) => {
-    const wikiLinks = Boolean(runtime.wikiLinks)
     const labels = () => editorLabels(ctx)
     // Redrawing the block under a composition could end it, so nothing is drawn while `composing`.
     let current: EditorView | undefined
@@ -450,6 +454,7 @@ export function frontMatter(runtime: FrontMatterRuntime) {
         init: () => ({
           display: ctx.get(displayCtx.key)().frontMatter,
           ready: reader !== undefined,
+          wikiLinks: Boolean(runtime.wikiLinks),
         }),
         apply(tr, value) {
           const change = tr.getMeta(frontMatterKey) as
@@ -503,7 +508,7 @@ export function frontMatter(runtime: FrontMatterRuntime) {
           },
         },
         decorations(state) {
-          const shown = shownBlock(state, wikiLinks)
+          const shown = shownBlock(state)
           if (!shown) return DecorationSet.empty
           return DecorationSet.create(state.doc, [
             Decorations.node(
@@ -532,7 +537,7 @@ export function frontMatter(runtime: FrontMatterRuntime) {
         },
         handleKeyDown(view, event) {
           const { state } = view
-          const shown = shownBlock(state, wikiLinks)
+          const shown = shownBlock(state)
           if (!shown || event.metaKey || event.ctrlKey || event.altKey)
             return false
           const { selection } = state

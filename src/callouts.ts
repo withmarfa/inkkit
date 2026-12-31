@@ -54,12 +54,20 @@ declare module 'mdast' {
   }
 }
 
+function elementAt(view: EditorView, position: number): HTMLElement | null {
+  const { node } = view.domAtPos(position)
+  return node instanceof HTMLElement ? node : node.parentElement
+}
+
+export function inFoldedCallout(view: EditorView, position: number): boolean {
+  return !!elementAt(view, position)?.closest('[data-inkkit-folded="true"]')
+}
+
 export function revealCalloutAncestors(
   view: EditorView,
   position: number,
 ): void {
-  const node = view.domAtPos(position).node
-  let element = node instanceof HTMLElement ? node : node.parentElement
+  let element = elementAt(view, position)
   while (element && element !== view.dom) {
     if (element.getAttribute('data-inkkit-folded') === 'true')
       element

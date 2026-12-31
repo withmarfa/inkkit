@@ -170,72 +170,110 @@ const place = (page: Page) =>
     if (root.querySelector('.ProseMirror-gapcursor')) return 'gap'
     const node = root.querySelector('.ProseMirror-selectednode')
     if (node) return node.nodeName === 'HR' ? 'divider' : 'picture'
-    const { focusNode } = getSelection()!
+    const { focusNode, focusOffset } = getSelection()!
     const block = (
       focusNode instanceof Element ? focusNode : focusNode!.parentElement
     )!.closest('p, code')!
-    return (
+    const text =
       [...block.childNodes]
         .filter((n) => n.nodeType === 3 || n.nodeName === 'SPAN')
         .at(-1)?.textContent ?? ''
-    )
+    const rest = document.createRange()
+    rest.selectNodeContents(block)
+    rest.setStart(focusNode!, focusOffset)
+    const at = text.length - rest.toString().length
+    return `${text.slice(0, at)}|${text.slice(at)}`
   })
 
 const documentStart =
   process.platform === 'darwin' ? 'Meta+ArrowUp' : 'Control+Home'
 const documentEnd =
   process.platform === 'darwin' ? 'Meta+ArrowDown' : 'Control+End'
+// Home does not move the caret in WebKit on macOS.
+const lineStart = process.platform === 'darwin' ? 'Meta+ArrowLeft' : 'Home'
 
-// Every stop from the start of the document to its end; Up takes them in reverse.
-const walks: [name: string, blocks: string[], stops: string[]][] = [
+// Every stop from the start of the document to its end and back; `|` is the cursor.
+const walks: [name: string, blocks: string[], down: string[], up: string[]][] =
   [
-    'pictures between text',
-    ['One', image, image, 'Two'],
-    ['One', 'picture', 'picture', 'Two'],
-  ],
-  [
-    'pictures at both ends',
-    [image, 'One', image],
-    ['gap', 'picture', 'One', 'picture', 'gap'],
-  ],
-  [
-    'dividers',
-    ['One', '---', image, '---', 'Two'],
-    ['One', 'divider', 'gap', 'picture', 'divider', 'Two'],
-  ],
-  [
-    'tables',
-    ['One', image, grid, grid, 'Two'],
-    ['One', 'picture', 'A', '1', 'gap', 'A', '1', 'Two'],
-  ],
-  [
-    'a picture that starts a quote',
-    [`> ${image}\n>\n> ${image}`, 'One'],
-    ['gap', 'gap', 'picture', 'picture', 'One'],
-  ],
-  [
-    'a list item',
-    [`- One\n\n  ${image}\n\n  ${image}`, 'Two'],
-    ['One', 'picture', 'picture', 'Two'],
-  ],
-  [
-    'a hidden comment',
-    ['One', image, '%%c%%', image, 'Two'],
-    ['One', 'picture', 'picture', 'Two'],
-  ],
-  ['code after code', ['One', fence, fence], ['One', 'ab', 'ab']],
-  [
-    'code',
-    ['One', image, fence, image, 'Two'],
-    ['One', 'picture', 'ab', 'picture', 'Two'],
-  ],
-]
+    [
+      'pictures between text',
+      ['One', image, image, 'Two'],
+      ['|One', 'picture', 'picture', '|Two'],
+      ['|Two', 'picture', 'picture', 'One|'],
+    ],
+    [
+      'pictures at both ends',
+      [image, 'One', image],
+      ['gap', 'picture', '|One', 'picture', 'gap'],
+      ['gap', 'picture', 'One|', 'picture', 'gap'],
+    ],
+    [
+      'dividers',
+      ['One', '---', image, '---', 'Two'],
+      ['|One', 'divider', 'gap', 'picture', 'divider', '|Two'],
+      ['|Two', 'divider', 'picture', 'gap', 'divider', 'One|'],
+    ],
+    [
+      'tables',
+      ['One', image, grid, grid, 'Two'],
+      ['|One', 'picture', '|A', '|1', 'gap', '|A', '|1', '|Two'],
+      ['|Two', '|1', '|A', 'gap', '1|', '|A', 'picture', 'One|'],
+    ],
+    [
+      'a picture that starts a quote',
+      [`> ${image}\n>\n> ${image}`, 'One'],
+      ['gap', 'gap', 'picture', 'picture', '|One'],
+      ['|One', 'picture', 'picture', 'gap', 'gap'],
+    ],
+    [
+      'a list item',
+      [`- One\n\n  ${image}\n\n  ${image}`, 'Two'],
+      ['|One', 'picture', 'picture', '|Two'],
+      ['|Two', 'picture', 'picture', 'One|'],
+    ],
+    [
+      'a hidden comment',
+      ['One', image, '%%c%%', image, 'Two'],
+      ['|One', 'picture', 'picture', '|Two'],
+      ['|Two', 'picture', 'picture', 'One|'],
+    ],
+    [
+      'hidden comments beside text',
+      ['One', '%%c%%', image, '%%c%%', 'Two'],
+      ['|One', 'picture', '|Two'],
+      ['|Two', 'picture', 'One|'],
+    ],
+    [
+      'hidden comments at both ends',
+      ['%%c%%', image, 'One', image, '%%c%%', '<!-- d -->'],
+      ['gap', 'picture', '|One', 'picture', 'gap'],
+      ['gap', 'picture', 'One|', 'picture', 'gap'],
+    ],
+    [
+      'a hidden comment between tables',
+      ['One', grid, '%%c%%', grid, 'Two'],
+      ['|One', '|A', '|1', 'gap', '|A', '|1', '|Two'],
+      ['|Two', '|1', '|A', 'gap', '1|', '|A', 'One|'],
+    ],
+    [
+      'code after code',
+      [image, fence, fence],
+      ['gap', 'picture', '|ab', '|ab'],
+      ['|ab', '|ab', 'picture', 'gap'],
+    ],
+    [
+      'code',
+      ['One', image, fence, image, 'Two'],
+      ['|One', 'picture', '|ab', 'picture', '|Two'],
+      ['|Two', 'picture', 'ab|', 'picture', 'One|'],
+    ],
+  ]
 
 test('Up and Down go from picture to picture, and stop at a gap nothing else reaches', async ({
   page,
 }) => {
   await open(page, standalone)
-  for (const [name, blocks, stops] of walks) {
+  for (const [name, blocks, down, up] of walks) {
     const source = `${blocks.join('\n\n')}\n`
     await page.evaluate(
       (text) => window.inkkitPlayground.replaceDocument(text, 'md'),
@@ -251,11 +289,11 @@ test('Up and Down go from picture to picture, and stop at a gap nothing else rea
       }
     }
     await page.keyboard.press(documentStart)
-    await walk('ArrowDown', stops)
+    await walk('ArrowDown', down)
     await page.keyboard.press(documentEnd)
     // From the start of the line, where WebKit takes Up into a code block's controls.
-    if (stops.at(-1) !== 'gap') await page.keyboard.press('Home')
-    await walk('ArrowUp', [...stops].reverse())
+    if (up[0] !== 'gap') await page.keyboard.press(lineStart)
+    await walk('ArrowUp', up)
     expect(await text(page), name).toBe(source)
   }
 })
@@ -265,8 +303,8 @@ test('Left and Right go from picture to picture', async ({ page }) => {
   await open(page, source)
   await caretIn(page, 'One', 'end')
   for (const [key, stops] of [
-    ['ArrowRight', ['picture', 'picture', 'Two']],
-    ['ArrowLeft', ['picture', 'picture', 'One']],
+    ['ArrowRight', ['picture', 'picture', '|Two']],
+    ['ArrowLeft', ['picture', 'picture', 'One|']],
   ] as const)
     for (const stop of stops) {
       await page.keyboard.press(key)

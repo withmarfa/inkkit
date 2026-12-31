@@ -4,14 +4,19 @@ import type { Node as ProseNode, ResolvedPos } from '@milkdown/kit/prose/model'
 import {
   Plugin,
   PluginKey,
+  NodeSelection,
   Selection,
   TextSelection,
   type Command,
   type EditorState,
 } from '@milkdown/kit/prose/state'
+import type { EditorView } from '@milkdown/kit/prose/view'
 import { CellSelection, isInTable } from '@milkdown/kit/prose/tables'
 import { $prose } from '@milkdown/kit/utils'
+import { inFoldedCallout } from './callouts'
 import { commentsVisible, isComment } from './comments'
+import { editingPosition, hiddenFrontMatter } from './front-matter'
+import { shownEnd } from './heading-fold'
 import { isImageBlock } from './image-blocks'
 import { mac } from './modifier'
 
@@ -49,11 +54,39 @@ function pastHiddenComments(
   }
 }
 
+// `Selection.findFrom`, without stopping in a hidden comment, and at the last property of front matter whose source is hidden: no text goes after its closing fence.
+function findShown(
+  state: EditorState,
+  $from: ResolvedPos,
+  dir: Direction,
+): Selection | null {
+  for (;;) {
+    const found = Selection.findFrom($from, dir)
+    if (!(found instanceof TextSelection)) return found
+    const { $head } = found
+    const frontMatter = hiddenFrontMatter(state)
+    if (frontMatter && $head.parent === frontMatter)
+      return TextSelection.create(state.doc, editingPosition(frontMatter))
+    if (commentsVisible(state) || !isComment($head.parent)) return found
+    $from = state.doc.resolve(dir < 0 ? $head.before() : $head.after())
+  }
+}
+
+// Whether a gap cursor fits with the hidden comments beside it left out: `createGapCursor` allows one next to any comment block.
+function isGap(state: EditorState, $pos: ResolvedPos): boolean {
+  return [
+    $pos,
+    pastHiddenComments(state, $pos, -1),
+    pastHiddenComments(state, $pos, 1),
+  ].every(($side) => gaps.valid($side))
+}
+
 // Typing with a picture selected already starts a line below it, so the gap there needs no stop of its own unless it ends its container.
 function passes(state: EditorState, $gap: ResolvedPos): boolean {
   return (
-    isImageBlock(pastHiddenComments(state, $gap, -1).nodeBefore) &&
-    pastHiddenComments(state, $gap, 1).nodeAfter !== null
+    !isGap(state, $gap) ||
+    (isImageBlock(pastHiddenComments(state, $gap, -1).nodeBefore) &&
+      pastHiddenComments(state, $gap, 1).nodeAfter !== null)
   )
 }
 
@@ -63,14 +96,41 @@ function beyond(
   dir: Direction,
   mustMove: boolean,
 ): Selection | null {
+  if (mustMove) $from = pastHiddenComments(state, $from, dir)
   let $gap = gaps.findGapCursorFrom($from, dir, mustMove)
   if (!$gap) return null
   while (passes(state, $gap)) {
     const $next = pastHiddenComments(state, $gap, dir)
     $gap = gaps.findGapCursorFrom($next, dir, true)
-    if (!$gap) return Selection.findFrom($next, dir)
+    if (!$gap) return findShown(state, $next, dir)
   }
   return new GapCursor($gap)
+}
+
+// Where Up from `left` lands on the last line of the textblock holding `end`.
+function onLastLine(
+  view: EditorView,
+  { $head: end }: Selection,
+  left: number,
+): number | undefined {
+  if (inFoldedCallout(view, end.pos)) return undefined
+  const line = view.coordsAtPos(end.pos, -1)
+  const at = (left: number) => {
+    const pos = view.posAtCoords({
+      left,
+      top: (line.top + line.bottom) / 2,
+    })?.pos
+    return pos != null &&
+      pos <= end.end() &&
+      view.state.doc.resolve(pos).parent.inlineContent
+      ? pos
+      : undefined
+  }
+  const found = at(left)
+  if (found !== undefined) return found
+  // Left of an indented block there is no text to find, only its container.
+  const box = (view.nodeDOM(end.before()) as Element).getBoundingClientRect()
+  return at(Math.min(Math.max(left, box.left + 1), box.right - 1))
 }
 
 // The code controls sit above the first line, so `endOfTextblock` never sees its top, and WebKit moves Up from the line's start into them.
@@ -88,23 +148,11 @@ const leaveCodeUp: Command = (state, dispatch, view) => {
   const first = view.coordsAtPos($head.start(), 1)
   if (caret.top > first.top + 1) return false
   const $before = doc.resolve($head.before())
-  let next =
-    beyond(state, $before, -1, false) ?? Selection.findFrom($before, -1)
+  let next = beyond(state, $before, -1, false) ?? findShown(state, $before, -1)
   if (!next || next instanceof TextSelection) {
     if ($head.parentOffset > 0) return false
-    if (next) {
-      const end = view.coordsAtPos(next.head, -1)
-      const at = view.posAtCoords({
-        left: caret.left,
-        top: (end.top + end.bottom) / 2,
-      })
-      if (
-        at &&
-        at.pos < $before.pos &&
-        doc.resolve(at.pos).parent.inlineContent
-      )
-        next = TextSelection.create(doc, at.pos)
-    }
+    const pos = next && onLastLine(view, next, caret.left)
+    if (pos != null) next = TextSelection.create(doc, pos)
   }
   if (next) dispatch?.(state.tr.setSelection(next).scrollIntoView())
   return true
@@ -112,6 +160,7 @@ const leaveCodeUp: Command = (state, dispatch, view) => {
 
 // The gap past a table's edge when only a gap cursor can stand there: beside another table, or at the end of the table's container.
 function tableEdge(
+  state: EditorState,
   $head: ResolvedPos,
   { side, dir }: Arrow,
 ): ResolvedPos | null {
@@ -124,7 +173,8 @@ function tableEdge(
   const $edge = $head.doc.resolve(
     dir < 0 ? $head.before(depth) : $head.after(depth),
   )
-  const next = dir < 0 ? $edge.nodeBefore : $edge.nodeAfter
+  const $past = pastHiddenComments(state, $edge, dir)
+  const next = dir < 0 ? $past.nodeBefore : $past.nodeAfter
   return (!next || next.type.spec.tableRole === 'table') && gaps.valid($edge)
     ? $edge
     : null
@@ -140,44 +190,76 @@ function arrow(key: Arrow): Command {
     if (selection instanceof TextSelection) {
       if ($from.depth === 0 || !view?.endOfTextblock(side)) return false
       if (isInTable(state)) {
-        const $edge = selection.empty && tableEdge($from, key)
+        const $edge = selection.empty && tableEdge(state, $from, key)
         next = $edge ? new GapCursor($edge) : null
       } else {
         $from = doc.resolve(dir > 0 ? $from.after() : $from.before())
         next = beyond(state, $from, dir, false)
+        const $past = pastHiddenComments(state, $from, dir)
+        if (!next && selection.empty && $past.pos !== $from.pos) {
+          // The browser stops at the comment, so a picture or divider past it needs selecting here.
+          const found = findShown(state, $past, dir)
+          if (found instanceof NodeSelection) next = found
+        }
       }
-    } else next = beyond(state, $from, dir, selection.empty)
+    } else {
+      next = beyond(state, $from, dir, selection.empty)
+      if (
+        selection instanceof GapCursor ||
+        (selection instanceof NodeSelection && selection.node.isBlock)
+      )
+        next ??= findShown(state, $from, dir)
+    }
     if (next) {
       dispatch?.(state.tr.setSelection(next).scrollIntoView())
       return true
     }
     // With nowhere further to go, WebKit would put the caret back in the first block.
-    return selection instanceof GapCursor && !Selection.findFrom($from, dir)
+    return selection instanceof GapCursor
   }
 }
 
-function edgeLeaf(doc: ProseNode, dir: Direction): ProseNode {
-  let node = doc
+function edgeLeaf(
+  state: EditorState,
+  $edge: ResolvedPos,
+  dir: Direction,
+): ProseNode | null {
   for (;;) {
-    const child = dir < 0 ? node.firstChild : node.lastChild
-    if (!child || node.inlineContent) return node
-    node = child
+    const node = dir < 0 ? $edge.nodeAfter : $edge.nodeBefore
+    if (!node || node.inlineContent || !node.childCount) return node
+    $edge = pastHiddenComments(
+      state,
+      state.doc.resolve($edge.pos - dir),
+      dir < 0 ? 1 : -1,
+    )
   }
 }
 
 // The browser's own key finds only text, and WebKit does not move at all from or towards a picture at the edge.
 function documentEdge(dir: Direction): Command {
-  return (state, dispatch) => {
+  return (state, dispatch, view) => {
     const { selection, doc } = state
-    const $edge = doc.resolve(dir < 0 ? 0 : doc.content.size)
-    const atText = edgeLeaf(doc, dir).inlineContent
-    if (atText && selection instanceof TextSelection) return false
+    const inward = dir < 0 ? 1 : -1
+    const $shown = doc.resolve(
+      dir < 0 ? (hiddenFrontMatter(state)?.nodeSize ?? 0) : shownEnd(state),
+    )
+    const $past = pastHiddenComments(state, $shown, inward)
+    // With nothing but comments, their outer edge is the document's.
+    const $edge = (dir < 0 ? $past.nodeAfter : $past.nodeBefore)
+      ? $past
+      : $shown
+    const atText = edgeLeaf(state, $edge, dir)?.inlineContent
     const next =
-      !atText && gaps.valid($edge)
+      !atText && isGap(state, $edge)
         ? new GapCursor($edge)
-        : dir < 0
-          ? Selection.atStart(doc)
-          : Selection.atEnd(doc)
+        : findShown(state, $edge, inward)
+    if (!next) return false
+    if (
+      selection instanceof TextSelection &&
+      next instanceof TextSelection &&
+      !(view && inFoldedCallout(view, next.head))
+    )
+      return false
     dispatch?.(state.tr.setSelection(next).scrollIntoView())
     return true
   }
