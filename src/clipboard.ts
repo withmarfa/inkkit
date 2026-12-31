@@ -40,6 +40,11 @@ function onlyDefinitions(content: Fragment): boolean {
   return only
 }
 
+// An empty paragraph is one empty line in text, as in portable Markdown.
+function isEmptyParagraph(node: Node): boolean {
+  return node.type.name === 'paragraph' && node.childCount === 0
+}
+
 interface ClipboardContent {
   text: string
   html: string
@@ -53,18 +58,18 @@ export function clipboardText(
   labels: ResolvedLabels = defaultLabels,
 ): string {
   content = shareableFragment(content)
-  const blocks: string[] = []
   const definitions = onlyDefinitions(content)
-  content.forEach((node) => {
-    if (definitions)
-      blocks.push(
-        definitionText(node.attrs.label, node.attrs.url, node.attrs.title),
-      )
-    else if (node.type.name !== 'reference_definition')
-      blocks.push(nodeText(node, missingImages, fileDescriptions, labels))
-  })
   const inline = content.firstChild?.isInline ?? false
-  return blocks.join(inline ? '' : '\n\n')
+  let result: string | undefined
+  content.forEach((node) => {
+    if (!definitions && node.type.name === 'reference_definition') return
+    const text = definitions
+      ? definitionText(node.attrs.label, node.attrs.url, node.attrs.title)
+      : nodeText(node, missingImages, fileDescriptions, labels)
+    if (result === undefined) result = text
+    else result += (inline ? '' : isEmptyParagraph(node) ? '\n' : '\n\n') + text
+  })
+  return result ?? ''
 }
 
 function nodeText(
@@ -113,7 +118,8 @@ function nodeText(
             childIndex === 0 && lineIndex === 0 ? prefix + line : indent + line,
           )
           .join('\n')
-        blocks.push((childIndex > 0 && !nestedList ? '\n' : '') + indented)
+        const apart = childIndex > 0 && !nestedList && !isEmptyParagraph(child)
+        blocks.push((apart ? '\n' : '') + indented)
       })
       items.push(blocks.length ? blocks.join('\n') : prefix.trimEnd())
     })

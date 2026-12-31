@@ -77,7 +77,7 @@ test('it carries the document version and refuses a stale generation', () => {
     generation,
     revision: 0,
     markdown: 'A\n\n',
-    text: 'A\n\n',
+    text: 'A\n',
   })
   expect(() => editor().portableSnapshot(generation - 1)).toThrow(
     expect.objectContaining({ code: 'stale-document' }),
@@ -129,6 +129,20 @@ test.each([
   )
   expect(text).not.toContain('private')
 })
+
+test.each([
+  ['one', 'A\n\n<br />\n\nB\n', 'A\n\n\nB'],
+  ['two', 'A\n\n<br />\n\n<br />\n\nB\n', 'A\n\n\n\nB'],
+  ['at the end', 'A\n\n<br />\n', 'A\n'],
+  ['beside a list', '- A\n\n<br />\n\n- B\n', '- A\n\n\n- B'],
+  ['in a list item', '- A\n\n  <br />\n\n  B\n', '- A\n  \n\n  B'],
+  ['beside a divider', 'A\n\n---\n\nB\n', 'A\n\n\n\nB'],
+])(
+  'an empty paragraph is one empty line of text: %s',
+  (_name, source, text) => {
+    expect(load(source).portableSnapshot().text).toBe(text)
+  },
+)
 
 test('the text names an image as the document does, and asks for no bytes', async () => {
   const exportImage = vi.fn()
