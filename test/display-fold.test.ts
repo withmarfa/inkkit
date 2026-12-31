@@ -764,6 +764,19 @@ test('undoing and redoing several edits in a row returns to each selection and o
       expect(direction === 'u' ? editor.undo() : editor.redo()).toBe(true)
       expect(state(), `step to ${at}`).toEqual(states[at])
     }
+
+    expect(editor.undo() && editor.undo()).toBe(true)
+    expect(editor.find('Intro')).toBe(true)
+    const moved = state()
+    expect(editor.redo()).toBe(true)
+    expect(state(), 'redo after the selection moved').toEqual(states[1])
+    expect(editor.redo()).toBe(true)
+    expect(editor.find('Last')).toBe(true)
+    expect(editor.insertText('Typed', editor.snapshot().generation)).toBe(true)
+    expect(editor.undo() && editor.undo()).toBe(true)
+    expect(state(), 'undo after typing').toEqual(states[1])
+    expect(editor.undo()).toBe(true)
+    expect(state(), 'the undo after that').toEqual(moved)
   }))
 
 test('an edit in an open section reads the document no more often for more folded sections', () =>

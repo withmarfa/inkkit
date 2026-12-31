@@ -187,6 +187,7 @@ overrides:
 
 patchedDependencies:
   micromark-util-edit-map@1.0.0: 9feef50a436a34f8b764cca1530262afbd2c1d62b3f0a172d77f7f98906af335
+  prosemirror-history@1.5.3: 6643af06b68dd16be379cce1cb545b7959492d78fc0bb1284a92f4d9c07196a4
   prosemirror-transform@1.14.0: 9737f494266a38be83122c35728ce806067e2fe62e3f5442e3af3b69b49f23b8
   prosemirror-view@1.42.9: f6e06e1a9581ea808786725ff00a89e8031e55ca0853351c0af18518e37d6788
 
@@ -4661,7 +4662,7 @@ snapshots:
       prosemirror-commands: 1.7.3
       prosemirror-dropcursor: 1.8.4
       prosemirror-gapcursor: 1.4.1
-      prosemirror-history: 1.5.3
+      prosemirror-history: 1.5.3(patch_hash=6643af06b68dd16be379cce1cb545b7959492d78fc0bb1284a92f4d9c07196a4)
       prosemirror-inputrules: 1.7.0
       prosemirror-keymap: 1.2.3
       prosemirror-model: 1.26.0
@@ -7137,7 +7138,7 @@ snapshots:
       prosemirror-state: 1.4.4
       prosemirror-view: 1.42.9(patch_hash=f6e06e1a9581ea808786725ff00a89e8031e55ca0853351c0af18518e37d6788)
 
-  prosemirror-history@1.5.3:
+  prosemirror-history@1.5.3(patch_hash=6643af06b68dd16be379cce1cb545b7959492d78fc0bb1284a92f4d9c07196a4):
     dependencies:
       prosemirror-state: 1.4.4
       prosemirror-transform: 1.14.0(patch_hash=9737f494266a38be83122c35728ce806067e2fe62e3f5442e3af3b69b49f23b8)

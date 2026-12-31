@@ -24,5 +24,6 @@ overrides:
 
 patchedDependencies:
   micromark-util-edit-map@1.0.0: patches/micromark-util-edit-map@1.0.0.patch
+  prosemirror-history@1.5.3: patches/prosemirror-history@1.5.3.patch
   prosemirror-transform@1.14.0: patches/prosemirror-transform@1.14.0.patch
   prosemirror-view@1.42.9: patches/prosemirror-view@1.42.9.patch
