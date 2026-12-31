@@ -1,6 +1,6 @@
 import { remarkCtx } from '@milkdown/kit/core'
 import { expect, test, vi } from 'vitest'
-import type { InkKitEditor } from '../src/core'
+import { InkKitEditor } from '../src/core'
 import { ctxOf, facadeFixture } from './editor-access'
 
 const editor = facadeFixture('')
@@ -77,6 +77,7 @@ test('it carries the document version and refuses a stale generation', () => {
     generation,
     revision: 0,
     markdown: 'A\n\n',
+    text: 'A\n\n',
   })
   expect(() => editor().portableSnapshot(generation - 1)).toThrow(
     expect.objectContaining({ code: 'stale-document' }),
@@ -101,5 +102,59 @@ test('text that cannot be read back is refused, not returned', () => {
 
 test('a TXT document is returned as it is', () => {
   const source = 'A\r\n\r\n<br />\r\n'
-  expect(load(source, 'txt').portableSnapshot().markdown).toBe(source)
+  expect(load(source, 'txt').portableSnapshot()).toMatchObject({
+    markdown: source,
+    text: source,
+  })
+})
+
+test.each([
+  ['headings and marks', '# A\n\nB **c** `d` ==e== [f](https://g.h)\\\ni\n'],
+  ['empty paragraphs', 'A\r\n\r\n<br />\r\n\r\nB\r\n'],
+  ['lists', '- A\n  1. B\n- [x] C\n- [ ] <br />\n'],
+  ['a table', '| A | B |\n| :- | -: |\n| c\\|d |   |\n'],
+  ['quotes and callouts', '> A\n\n> [!TIP] B\n> C\n'],
+  [
+    'code and a diagram',
+    '```js\na\n```\n\n```mermaid\nflowchart LR\nA-->B\n```\n',
+  ],
+  ['footnotes', 'A[^1]\n\n[^1]: B\n'],
+  ['a comment', 'A <!--private--> %%private%% B\n\n<!--private-->\n'],
+  ['front matter and HTML', '---\na: b\n---\n\n<div>C</div>\n'],
+  ['nothing', ''],
+])('the text is what an ordinary copy gives: %s', async (_name, source) => {
+  const { text } = load(source).portableSnapshot()
+  expect(text).toBe(
+    (await editor().clipboardSnapshot('document', generation)).text,
+  )
+  expect(text).not.toContain('private')
+})
+
+test('the text names an image as the document does, and asks for no bytes', async () => {
+  const exportImage = vi.fn()
+  const root = document.body.appendChild(document.createElement('div'))
+  const withImages = await InkKitEditor.mount(
+    root,
+    { changed() {} },
+    {
+      images: {
+        presentation: () => undefined,
+        importImage: async () => ({ reference: 'a.png' }),
+        exportImage,
+      },
+    },
+  )
+  try {
+    withImages.loadDocument({
+      documentId: 'images',
+      generation: 1,
+      format: 'md',
+      text: 'A ![Photo|300](a.png) B\n\n![](b.png)\n',
+    })
+    expect(withImages.portableSnapshot().text).toBe('A Photo B\n\nImage')
+    expect(exportImage).not.toHaveBeenCalled()
+  } finally {
+    await withImages.destroy()
+    root.remove()
+  }
 })

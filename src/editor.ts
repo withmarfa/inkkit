@@ -159,7 +159,7 @@ import {
   type ClipboardInput,
   type ClipboardOutput,
   type ClipboardScope,
-  type PortableMarkdown,
+  type PortableDocument,
   type PrintableDocument,
   type PrintableOptions,
   type TextRange,
@@ -181,7 +181,12 @@ import type { TextProjection } from './text-ranges'
 import { hostEditKey } from './text-input'
 import { canMoveBlock, carriedBlocks, moveBlockTransaction } from './block-move'
 import { revealCalloutAncestors } from './callouts'
-import { isWrittenEdit, setCommentVisibility } from './comments'
+import { clipboardText } from './clipboard'
+import {
+  isWrittenEdit,
+  setCommentVisibility,
+  shareableFragment,
+} from './comments'
 import type { DisplayState } from './display'
 import {
   clearHeadingFolds,
@@ -1228,23 +1233,31 @@ export class InkKitEditor<F extends DocumentFormat = TextDocumentFormat> {
     )
   }
 
-  /** The whole document as Markdown to export, share or copy to another app: the saved text with each empty paragraph as an empty line, not `<br />`.
+  /** The whole document as Markdown and as readable text, to export, share or copy to another app. The Markdown is the saved text with each empty paragraph as an empty line, not `<br />`.
    *  A `<br />` stays where the blocks around it would join without it. An empty task is `- [ ]`, which GitHub Flavored Markdown reads as text.
    *  TXT is returned as it is. RTF is written as `convertDocument` writes it, with no list of what was lost.
    *  Throws `preservation` rather than return partial text. Save `snapshot()`, not this. */
-  portableSnapshot(expectedGeneration?: number): PortableMarkdown {
+  portableSnapshot(expectedGeneration?: number): PortableDocument {
     const saved = this.savedText(expectedGeneration)
     const { documentId, generation, revision, format } = saved
     const { ctx } = this.editor
-    const text =
+    const version = { documentId, generation, revision }
+    if (format === 'txt')
+      return { ...version, markdown: saved.text, text: saved.text }
+    const markdown =
       format === 'rtf'
         ? richTextToMarkdown(ctx, richTextFromText(saved.text)).text
         : saved.text
+    const { content } = this.document.exportDocument(saved.text)
     return {
-      documentId,
-      generation,
-      revision,
-      markdown: format === 'txt' ? text : portableMarkdown(ctx, text),
+      ...version,
+      markdown: portableMarkdown(ctx, markdown),
+      text: clipboardText(
+        shareableFragment(content),
+        undefined,
+        undefined,
+        editorLabels(ctx),
+      ),
     }
   }
 
