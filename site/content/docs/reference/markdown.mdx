@@ -58,6 +58,8 @@ InkKit never runs or renders HTML and saves it as written, so an app that shows 
 
 Shift+Enter saves a backslash line break, or `<br />` in a table or heading. A break at the end of a paragraph isn't saved until text follows it.
 
+An empty paragraph saves as a line holding only `<br />`. For Markdown without those lines, see [Copy as Markdown](/docs/clipboard#copy-as-markdown).
+
 ## Mermaid diagrams
 
 The full `@withmarfa/inkkit` entry previews Mermaid offline with Pele. It draws `flowchart` (or `graph`), `sequenceDiagram`, `classDiagram`, `stateDiagram`, `erDiagram` and `pie` diagrams of up to 30,000 characters and 500 edges. It refuses directives, HTML, links, click handlers, styles and icons: the source stays and the preview says it can't render. The core entry shows every block as source ([Choose an entry](/docs/compatibility#choose-an-entry)).
