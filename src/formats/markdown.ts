@@ -13,9 +13,13 @@ import {
   withReferenceMetadata,
 } from '../reference-clipboard'
 import { isMermaid } from '../mermaid'
-import { hasAuthoredImagesInLiterals, printableMarkdown } from '../print'
+import { parseWithImages } from '../literals'
+import { literalImageDescriptions, printableMarkdown } from '../print'
 import { InkKitError } from '../types'
 import type { FormatHandler } from './types'
+
+const keptImage =
+  'An image in a block that InkKit keeps as source cannot be embedded.'
 
 export const markdownFormat: FormatHandler = {
   format: 'md',
@@ -32,29 +36,47 @@ export const markdownFormat: FormatHandler = {
   parse: (ctx, text) => Preservation.read(ctx, text),
   pendingExport: (ctx, text) => ctx.get(parserCtx)(text),
   literalPaste: (input) => input.markdown ?? input.text,
-  async print({ doc, signal, output }) {
-    if (
-      !output.images() &&
-      !output.files() &&
-      hasAuthoredImagesInLiterals(doc.content, (source) =>
+  async print({ text, doc, signal, output, images, diagrams, missingImages }) {
+    const keptImages = () =>
+      literalImageDescriptions(doc.content, (source) =>
         output.ctx().get(remarkCtx).parse(source),
       )
-    )
-      throw new InkKitError(
-        'image-unavailable',
-        'No image adapter is configured for the authored images.',
-      )
-    return printableMarkdown(
+    const describes = missingImages === 'describe'
+    if (!output.images() && !output.files() && keptImages().length) {
+      if (images || describes) doc = parseWithImages(output.ctx(), text)
+      if (!describes && keptImages().length)
+        throw new InkKitError(
+          'image-unavailable',
+          images
+            ? keptImage
+            : 'No image adapter is configured for the authored images.',
+        )
+    }
+    const kept = describes ? keptImages() : []
+    const page = await printableMarkdown(
       doc.content,
       output.ctx().get(editorViewCtx).state.schema,
-      output.images(),
+      images,
       output.context(),
       output.files(),
       signal,
-      output.diagrams(),
+      diagrams,
       output.root(),
       editorLabels(output.ctx()),
+      missingImages,
     )
+    if (!kept.length) return page
+    return {
+      ...page,
+      warnings: [
+        ...page.warnings,
+        ...kept.map((description) => ({
+          code: 'image-unavailable' as const,
+          message: keptImage,
+          description,
+        })),
+      ],
+    }
   },
   async clipboard({ snapshot, all, version, output, run, assertCurrent }) {
     const { schema, selection } = output.ctx().get(editorViewCtx).state

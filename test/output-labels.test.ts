@@ -136,6 +136,12 @@ test('copied images and diagrams take their text from labels', async () => {
     expect(copy.html).toContain('«diagramImageAlt»')
     const printed = await editor.printableSnapshot().catch((error) => error)
     expect(printed.code).toBe('image-unavailable')
+    const described = await editor.printableSnapshot(1, {
+      missingImages: 'describe',
+    })
+    expectNoEnglish(described.html)
+    expect(described.html).toContain('«imageFallbackName»«imageUnavailable»')
+    expect(described.html).toContain('Photo«imageUnavailable»')
   } finally {
     await destroy()
   }

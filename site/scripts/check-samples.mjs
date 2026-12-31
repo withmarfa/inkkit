@@ -27,6 +27,7 @@ declare global {
   function scheduleSave(): void
   function storeImage(bytes: Uint8Array, mimeType: string, filename: string | undefined, signal: AbortSignal): Promise<{ reference: string; url: string }>
   function readImage(reference: string): Promise<PortableImage>
+  function readSmallImage(reference: string): Promise<PortableImage>
   function openNote(target: string, fragment?: string): void
   function noteExists(target: string): boolean
   function searchNotes(query: string, signal: AbortSignal): Promise<string[]>

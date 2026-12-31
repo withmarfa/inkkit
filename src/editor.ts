@@ -28,6 +28,7 @@ import {
   textInputPreferences,
   type DisplayPreferences,
   displayPreferences,
+  printableOptions,
   type EditorOptions,
   editorOptions,
   type CommandState,
@@ -158,8 +159,9 @@ import {
   type ClipboardInput,
   type ClipboardOutput,
   type ClipboardScope,
-  type PortableMarkdown,
+  type PortableDocument,
   type PrintableDocument,
+  type PrintableOptions,
   type TextRange,
   type ReadableTextSnapshot,
   type FindSession,
@@ -178,7 +180,13 @@ import {
 import type { TextProjection } from './text-ranges'
 import { hostEditKey } from './text-input'
 import { canMoveBlock, carriedBlocks, moveBlockTransaction } from './block-move'
-import { isWrittenEdit, setCommentVisibility } from './comments'
+import { revealCalloutAncestors } from './callouts'
+import { clipboardText } from './clipboard'
+import {
+  isWrittenEdit,
+  setCommentVisibility,
+  shareableFragment,
+} from './comments'
 import type { DisplayState } from './display'
 import {
   clearHeadingFolds,
@@ -329,6 +337,7 @@ export class InkKitEditor<F extends DocumentFormat = TextDocumentFormat> {
     files: () => this.options.files,
     linkSchemes: () => this.linkSchemes,
     context: () => this.context(),
+    assertAlive: () => this.assertAlive(),
     assertCaptured: (captured, aborted) =>
       this.assertCaptured(captured, aborted),
     remember: (output, markdown, content, privateSource) =>
@@ -1224,34 +1233,45 @@ export class InkKitEditor<F extends DocumentFormat = TextDocumentFormat> {
     )
   }
 
-  /** The whole document as Markdown to export, share or copy to another app: the saved text with each empty paragraph as an empty line, not `<br />`.
+  /** The whole document as Markdown and as readable text, to export, share or copy to another app. The Markdown is the saved text with each empty paragraph as an empty line, not `<br />`.
    *  A `<br />` stays where the blocks around it would join without it. An empty task is `- [ ]`, which GitHub Flavored Markdown reads as text.
    *  TXT is returned as it is. RTF is written as `convertDocument` writes it, with no list of what was lost.
    *  Throws `preservation` rather than return partial text. Save `snapshot()`, not this. */
-  portableSnapshot(expectedGeneration?: number): PortableMarkdown {
+  portableSnapshot(expectedGeneration?: number): PortableDocument {
     const saved = this.savedText(expectedGeneration)
     const { documentId, generation, revision, format } = saved
     const { ctx } = this.editor
-    const text =
+    const version = { documentId, generation, revision }
+    if (format === 'txt')
+      return { ...version, markdown: saved.text, text: saved.text }
+    const markdown =
       format === 'rtf'
         ? richTextToMarkdown(ctx, richTextFromText(saved.text)).text
         : saved.text
+    const { content } = this.document.exportDocument(saved.text)
     return {
-      documentId,
-      generation,
-      revision,
-      markdown: format === 'txt' ? text : portableMarkdown(ctx, text),
+      ...version,
+      markdown: portableMarkdown(ctx, markdown),
+      text: clipboardText(
+        shareableFragment(content),
+        undefined,
+        undefined,
+        editorLabels(ctx),
+      ),
     }
   }
 
-  /** The whole document as standalone HTML for printing. Rejects rather than return partial
-   *  output. */
+  /** The whole document as standalone HTML for printing. Unless `options` says otherwise, it rejects
+   *  with `image-unavailable` for an image it can't embed, and with `stale-document` if the document changes first. */
   async printableSnapshot(
     expectedGeneration?: number,
+    options?: PrintableOptions,
   ): Promise<PrintableDocument> {
+    this.assertAlive()
+    const choices = printableOptions(options)
     const snapshot = this.savedText(expectedGeneration)
     const captured = this.session.capture()
-    return this.output.printable(snapshot, captured)
+    return this.output.printable(snapshot, captured, choices)
   }
 
   /** Prepares the document or the selection for the native clipboard. Rejects with `stale-document`
@@ -1437,7 +1457,7 @@ export class InkKitEditor<F extends DocumentFormat = TextDocumentFormat> {
     this.ready = false
     attempt(() => this.session.close())
     attempt(() => this.history.reset())
-    attempt(() => this.output.cancel())
+    attempt(() => this.output.destroy())
     attempt(() => this.mediaPolicy())
     attempt(() => this.pasteController.destroy())
     attempt(() => this.activation.destroy())
@@ -1959,6 +1979,9 @@ export class InkKitEditor<F extends DocumentFormat = TextDocumentFormat> {
       this.geometry.revealFormattedSelection(range, projection)
       return
     }
+    // A gap at the edge of a callout has no text of its own for the range to name.
+    const view = this.editor.ctx.get(editorViewCtx)
+    revealCalloutAncestors(view, view.state.selection.head)
     this.unrecorded(() => this.revealTextRange(range))
   }
 

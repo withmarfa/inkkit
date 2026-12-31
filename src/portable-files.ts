@@ -68,7 +68,7 @@ export async function portableFile(
 export async function portableFileImage(
   file: PortableFile,
   files: FileAdapter,
-  legacy: ImageAdapter | undefined,
+  legacy: Pick<ImageAdapter, 'exportImage'> | undefined,
   context: DocumentContext,
   signal: AbortSignal,
 ): Promise<PortableImage> {

@@ -26,6 +26,7 @@ import {
   type EditorLabels,
   type TableCommand,
   type RevealOptions,
+  type PrintableOptions,
 } from './types'
 import {
   expectArray,
@@ -240,6 +241,31 @@ export function keymapBindings(value: unknown, name: string): Keymap {
     )
   }
   return keymap
+}
+
+export function printableOptions(value: unknown): PrintableOptions {
+  const record =
+    optionalRecord(value, 'options', [
+      'exportImage',
+      'missingImages',
+      'onEdit',
+    ]) ?? {}
+  const { exportImage, missingImages, onEdit } = record
+  if (!isOmitted(exportImage) && typeof exportImage !== 'function')
+    throw invalidArgument('options.exportImage must be a function')
+  return {
+    exportImage: (exportImage ?? undefined) as PrintableOptions['exportImage'],
+    missingImages: isOmitted(missingImages)
+      ? 'reject'
+      : expectOneOf(
+          missingImages,
+          ['reject', 'describe'],
+          'options.missingImages',
+        ),
+    onEdit: isOmitted(onEdit)
+      ? 'reject'
+      : expectOneOf(onEdit, ['reject', 'continue'], 'options.onEdit'),
+  }
 }
 
 export const footnoteTargets = ['definition', 'reference'] as const

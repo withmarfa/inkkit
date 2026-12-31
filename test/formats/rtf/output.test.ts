@@ -151,7 +151,10 @@ describe('printable output from an RTF document', () => {
 })
 
 test('an RTF document is written as portable Markdown, with its empty paragraphs as empty lines', () =>
-  withRichEditor({}, ({ editor }) => {
+  withRichEditor({}, async ({ editor }) => {
     editor.loadDocument(rich(doc(para('One'), para(), para('*Two*'))))
     expect(editor.portableSnapshot().markdown).toBe('One\n\n\n\\*Two\\*\n')
+    expect(editor.portableSnapshot().text).toBe(
+      (await editor.clipboardSnapshot('document')).text,
+    )
   }))

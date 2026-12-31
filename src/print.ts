@@ -4,11 +4,12 @@ import type { Fragment, Node, Schema } from '@milkdown/kit/prose/model'
 import { clipboardContent } from './clipboard'
 import { shareableFragment } from './comments'
 import { isSafeLinkTarget } from './link-safety'
+import { splitAlt } from './images'
 import { fileReference } from './linked-syntax'
 import { sourceFrontmatter } from './literals'
 import { diagramImage, renderDiagram, type DiagramStore } from './mermaid'
 import { captureDiagramTheme } from './diagram-theme'
-import { defaultLabels, type ResolvedLabels } from './labels'
+import { defaultLabels, fillLabel, type ResolvedLabels } from './labels'
 import { portableFile, portableFileImage } from './portable-files'
 import { withFileSignal } from './files'
 import {
@@ -18,6 +19,7 @@ import {
   type FileAdapter,
   type PortableImage,
   type PrintableDocument,
+  type PrintableOptions,
   type PrintableWarning,
 } from './types'
 
@@ -26,8 +28,9 @@ type PrintableContent = Pick<
   'html' | 'styles' | 'assets' | 'warnings'
 >
 
+// Without the 2px at the sides in print, WebKit's page cuts the right border off a table or a code block.
 const styles = `
-:root { color-scheme: light; font: 11pt/1.5 Arial, sans-serif; }
+:root { color-scheme: light; font: 11pt/1.5 -apple-system, BlinkMacSystemFont, system-ui, Arial, sans-serif; }
 html, body { margin: 0; padding: 0; height: auto; overflow: visible; background: white; color: #222; }
 .inkkit-print-document { padding: 1rem; overflow-wrap: anywhere; }
 h1, h2, h3, h4, h5, h6 { line-height: 1.25; break-after: avoid; }
@@ -45,7 +48,9 @@ blockquote { margin-inline: 0; padding-inline-start: 1em; border-inline-start: 3
 .inkkit-callout-body { display: block; }
 .inkkit-print-footnote { border-inline-start: 2px solid #aaa; padding-inline-start: 1em; margin-bottom: 1em; }
 sup, sub { font-size: .75em; }
-.inkkit-print-task-marker { font-family: ui-monospace, Menlo, monospace; }
+.inkkit-print-task { list-style: none; }
+.inkkit-print-task-marker { display: inline-block; position: relative; box-sizing: border-box; width: .75rem; height: .75rem; margin-inline: -1.25rem .5rem; border: 1px solid #555; border-radius: 2px; line-height: .7rem; white-space: nowrap; color: transparent; }
+.inkkit-print-task-done::after { content: ''; position: absolute; left: .22rem; top: .03rem; width: .18rem; height: .43rem; border: solid #222; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
 table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: .95em; }
 th, td { border: 1px solid #aaa; padding: .4em .6em; vertical-align: top; overflow-wrap: anywhere; }
 th { font-weight: bold; }
@@ -57,10 +62,11 @@ img { max-width: 100%; height: auto; }
 figure { margin-inline: 0; }
 .inkkit-print-diagram img { display: block; }
 figure, img { break-inside: avoid; }
+.inkkit-print-missing-image { padding-inline: .35em; border: 1px solid #aaa; border-radius: 2px; font-style: italic; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 hr { border: 0; border-top: 1px solid #aaa; }
 @page { margin: 18mm; }
 @media print {
-  .inkkit-print-document { padding: 0; }
+  .inkkit-print-document { padding: 0 2px; }
   img { max-height: 90vh; object-fit: contain; }
 }
 `.trim()
@@ -98,29 +104,28 @@ export function printableText(text: string): PrintableContent {
   return documentOutput(container)
 }
 
-export function hasAuthoredImagesInLiterals(
+export function literalImageDescriptions(
   content: Fragment,
   parse: (source: string) => unknown,
-): boolean {
-  const hasImage = (value: unknown): boolean => {
-    if (!value || typeof value !== 'object') return false
-    const node = value as { type?: unknown; children?: unknown }
-    if (node.type === 'image') return true
-    if (
-      ['html', 'code', 'inlineCode', 'imageReference'].includes(
+): string[] {
+  const found: string[] = []
+  const collect = (value: unknown): void => {
+    if (!value || typeof value !== 'object') return
+    const node = value as { type?: unknown; alt?: unknown; children?: unknown }
+    if (node.type === 'image') found.push(splitAlt(String(node.alt ?? '')).alt)
+    else if (
+      !['html', 'code', 'inlineCode', 'imageReference'].includes(
         String(node.type),
-      )
+      ) &&
+      Array.isArray(node.children)
     )
-      return false
-    return Array.isArray(node.children) && node.children.some(hasImage)
+      node.children.forEach(collect)
   }
-  let found = false
   shareableFragment(content).descendants((node) => {
-    if (found) return false
     if (node.type.name !== 'literal_markdown') return true
     const source = withoutLeadingBOM(node.textContent)
     const body = source.slice(sourceFrontmatter(source)?.length ?? 0)
-    if (body && hasImage(parse(body))) found = true
+    if (body) collect(parse(body))
     return false
   })
   return found
@@ -263,8 +268,11 @@ const printClasses = new Set([
   'inkkit-callout-title',
   'inkkit-callout-body',
   'inkkit-print-footnote',
+  'inkkit-print-task',
   'inkkit-print-task-marker',
+  'inkkit-print-task-done',
   'inkkit-print-diagram',
+  'inkkit-print-missing-image',
 ])
 
 function safeLink(value: string): string | undefined {
@@ -332,19 +340,23 @@ function cleanSemantics(
 export async function printableMarkdown(
   content: Fragment,
   schema: Schema,
-  adapter: ImageAdapter | undefined,
+  adapter: Pick<ImageAdapter, 'exportImage'> | undefined,
   context: DocumentContext,
   files?: FileAdapter,
   signal: AbortSignal = new AbortController().signal,
   diagrams?: DiagramStore,
   diagramRoot?: HTMLElement,
   labels: ResolvedLabels = defaultLabels,
+  missingImages: PrintableOptions['missingImages'] = 'reject',
 ): Promise<PrintableContent> {
   signal.throwIfAborted()
   const diagramTheme = captureDiagramTheme(diagramRoot)
   content = shareableFragment(content)
   const container = document.createElement('div')
   container.innerHTML = clipboardContent(content, schema).html
+  if (container.innerHTML !== '<p></p>')
+    for (const paragraph of container.querySelectorAll('p:empty'))
+      paragraph.append(document.createElement('br'))
   const references: Node[] = []
   const tasks: (boolean | null)[] = []
   content.descendants((node) => {
@@ -353,8 +365,11 @@ export async function printableMarkdown(
   })
   for (const [index, item] of [...container.querySelectorAll('li')].entries()) {
     if (tasks[index] == null) continue
+    item.classList.add('inkkit-print-task')
+    // The styles draw this as a box with borders, which print without backgrounds; its unseen text is what a copy from the PDF carries.
     const marker = document.createElement('span')
     marker.className = 'inkkit-print-task-marker'
+    if (tasks[index]) marker.classList.add('inkkit-print-task-done')
     marker.textContent = tasks[index] ? '[x] ' : '[ ] '
     ;(item.firstElementChild?.tagName === 'P'
       ? item.firstElementChild
@@ -394,9 +409,11 @@ export async function printableMarkdown(
     ...container.querySelectorAll('img'),
   ].entries()) {
     const node = references[index]
+    let description = ''
     try {
       if (!node) throw new Error('The authored image is unavailable.')
       const reference = fileReference(node)
+      description = reference.label || ''
       const file = files
         ? await portableFile(node, files, context, signal, labels)
         : undefined
@@ -415,6 +432,7 @@ export async function printableMarkdown(
         })
         continue
       }
+      description = file?.label || description
       if (!file && !adapter)
         throw new Error('The authored image is unavailable.')
       const image = await validatedImage(
@@ -429,18 +447,24 @@ export async function printableMarkdown(
       signal.throwIfAborted()
       images.set(element, image)
       element.setAttribute('src', bytesToDataURL(image.bytes, image.mimeType))
-      element.setAttribute('alt', file?.label || reference.label || '')
+      element.setAttribute('alt', description)
       if (reference.width != null && reference.width > 0)
         element.setAttribute('width', String(Math.min(4096, reference.width)))
     } catch (error) {
       signal.throwIfAborted()
-      throw new InkKitError(
-        'image-unavailable',
+      const message =
         error instanceof Error
           ? error.message
-          : 'The authored image is unavailable.',
-        { cause: error },
-      )
+          : 'The authored image is unavailable.'
+      if (missingImages !== 'describe')
+        throw new InkKitError('image-unavailable', message, { cause: error })
+      const note = document.createElement('span')
+      note.className = 'inkkit-print-missing-image'
+      note.textContent = fillLabel(labels.imageUnavailable, {
+        alt: description || labels.imageFallbackName,
+      })
+      element.replaceWith(note)
+      warnings.push({ code: 'image-unavailable', message, description })
     }
   }
   for (const code of container.querySelectorAll(

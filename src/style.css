@@ -292,24 +292,37 @@
   caret-color: transparent;
 }
 .inkkit-root .ProseMirror-gapcursor {
+  /* How far the cursor stands from the block after it, no further than the column's inset, so it stays in the editor. */
+  --_inkkit-gap-offset: 6px;
   display: none;
   pointer-events: none;
   position: absolute;
+  /* Above the table controls. */
+  z-index: 4;
+}
+/* Clear of the row grip, which straddles the table's edge. */
+.inkkit-root .ProseMirror-gapcursor:has(+ .inkkit-table-block) {
+  --_inkkit-gap-offset: 12px;
+}
+.inkkit-root .ProseMirror-gapcursor:not(:last-child) {
+  margin-inline-start: calc(-1 * var(--_inkkit-gap-offset));
+}
+.inkkit-root .ProseMirror > .ProseMirror-gapcursor:not(:last-child) {
+  margin-inline-start: calc(
+    -1 * min(var(--_inkkit-gap-offset), var(--_inkkit-column-inset))
+  );
 }
 .inkkit-root .ProseMirror-gapcursor::after {
   content: '';
   display: block;
   position: absolute;
   top: 0;
+  inset-inline-start: 0;
   width: 2px;
   height: 1lh;
+  border-radius: 1px;
   background: var(--_inkkit-accent);
-  animation: inkkit-gapcursor-blink 1.1s steps(2, start) infinite;
-}
-@keyframes inkkit-gapcursor-blink {
-  to {
-    visibility: hidden;
-  }
+  animation: inkkit-caret-blink-a 1.1s infinite;
 }
 .inkkit-root .ProseMirror-focused .ProseMirror-gapcursor {
   display: block;
@@ -695,7 +708,8 @@
   }
 }
 @media (forced-colors: active) {
-  .inkkit-root .inkkit-caret {
+  .inkkit-root .inkkit-caret,
+  .inkkit-root .ProseMirror-gapcursor::after {
     forced-color-adjust: none;
     background: Highlight;
   }

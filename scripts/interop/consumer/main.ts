@@ -283,10 +283,33 @@ function caretGeometry(engineLine: boolean) {
   const surface = view()
   const bar = surface.parentElement?.querySelector(':scope > .inkkit-caret')
   const selection = getSelection()!
-  const node = selection.focusNode
-  const offset = selection.focusOffset
-  if (!node || node.nodeType !== Node.TEXT_NODE)
-    throw Error('The caret is not in text')
+  let node = selection.focusNode
+  let offset = selection.focusOffset
+  // After the first letter on an empty line, WebKit 27 leaves the caret in the paragraph, behind its text.
+  const behind = node?.childNodes[offset - 1]
+  if (behind instanceof Text) {
+    node = behind
+    offset = behind.length
+  }
+  if (!node) throw Error('The page has no caret')
+  if (node.nodeType !== Node.TEXT_NODE) {
+    const line = (node as Element)
+      .querySelector('br.ProseMirror-trailingBreak')
+      ?.getBoundingClientRect()
+    if (!line) throw Error('The caret is not in text or on an empty line')
+    const rect = bar?.getBoundingClientRect()
+    return {
+      drawn: surface.classList.contains('inkkit-drawn-caret'),
+      caretColor: getComputedStyle(surface).caretColor,
+      shown: !!bar && getComputedStyle(bar).display !== 'none',
+      width: rect?.width,
+      onEmptyLine:
+        !!rect &&
+        Math.abs(rect.top - line.top) <= 1 &&
+        Math.abs(rect.bottom - line.bottom) <= 1 &&
+        Math.abs(rect.left + rect.width / 2 - line.left) <= 1,
+    }
+  }
   const text = node as Text
   const range = document.createRange()
   const charLine = (index: number) => {
@@ -318,6 +341,7 @@ function caretGeometry(engineLine: boolean) {
     drawn: surface.classList.contains('inkkit-drawn-caret'),
     caretColor: getComputedStyle(surface).caretColor,
     shown,
+    width: rect?.width,
     wrap,
     wrappedLine:
       !!first && !!(before ?? after) && (before ?? after)!.top > first.top + 2,

@@ -88,7 +88,11 @@ import {
   remarkCodeFences,
   fencedCodeHandler,
 } from './code-fences'
-import { literalBlock, createLiteralPreservation } from './literals'
+import {
+  literalBlock,
+  createLiteralPreservation,
+  readsImagesCtx,
+} from './literals'
 import { checkedParser } from './parser'
 import {
   imageAttrs,
@@ -1266,6 +1270,7 @@ export function createDialect(
     remarkCalloutsPlugin,
     remarkCommentsPlugin,
     wikiLinks || files ? linkedSyntax(wikiLinks, files) : [],
+    readsImagesCtx,
     // Protect unsupported inline HTML before the empty-line plugin consumes break nodes.
     createLiteralPreservation(images || files),
     commonmarkWithLiteralReferences,

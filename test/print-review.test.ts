@@ -3,9 +3,12 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { editorViewCtx } from '@milkdown/kit/core'
 import type { Ctx } from '@milkdown/kit/ctx'
 import { closeHistory, undo } from '@milkdown/kit/prose/history'
-import { TextSelection } from '@milkdown/kit/prose/state'
+import { AllSelection, TextSelection } from '@milkdown/kit/prose/state'
 import {
   InkKitEditor,
+  type ClipboardOutput,
+  type EditorEvents,
+  type EditorOptions,
   type ImageAdapter,
   type PortableImage,
   type FileAdapter,
@@ -132,13 +135,15 @@ async function run(
   ) => Promise<void>,
   adapter?: ImageAdapter,
   files?: FileAdapter,
+  events?: Partial<EditorEvents>,
+  rendering?: EditorOptions['rendering'],
 ) {
   const root = document.createElement('div')
   document.body.append(root)
   const editor = await InkKitEditor.mount(
     root,
-    { changed() {}, copy() {}, openLink() {} },
-    { images: adapter, files },
+    { changed() {}, copy() {}, openLink() {}, ...events },
+    { images: adapter, files, rendering },
   )
   const ctx = ctxOf(editor)
   try {
@@ -788,3 +793,401 @@ test('print keeps mail and phone links and drops links with an unsafe address', 
     ])
     expect(page.body.textContent).toContain('call run file rel')
   }))
+
+test('print draws each task as a box in the marker column and keeps its state as text', () =>
+  run(async (editor) => {
+    editor.loadDocument({
+      ...input,
+      text: '* [ ] open\r\n    1. [X] Δ done\r\n* plain\r\n',
+    })
+    const printed = await editor.printableSnapshot()
+    const items = [...body(printed.html).querySelectorAll('li')]
+    expect(items.map((item) => item.className)).toEqual([
+      'inkkit-print-task',
+      'inkkit-print-task',
+      '',
+    ])
+    expect(
+      items.map(
+        (item) =>
+          item.querySelector(':scope > p > .inkkit-print-task-marker')
+            ?.outerHTML,
+      ),
+    ).toEqual([
+      '<span class="inkkit-print-task-marker">[ ] </span>',
+      '<span class="inkkit-print-task-marker inkkit-print-task-done">[x] </span>',
+      undefined,
+    ])
+    expect(printed.styles).toContain('.inkkit-print-task { list-style: none; }')
+  }))
+
+test('print keeps blank lines and empty table cells, except in a wholly empty document', () =>
+  run(async (editor) => {
+    const blank = async (text: string, generation: number) => {
+      editor.loadDocument({ ...input, generation, text })
+      const content = body((await editor.printableSnapshot()).html)
+      return [...content.querySelectorAll('p')]
+        .filter((p) => p.querySelector(':scope > br:only-child'))
+        .map((p) => p.parentElement!.tagName)
+    }
+    expect(
+      await blank(
+        'a\n\n<br />\n\n> b\n>\n> <br />\n\n> [!NOTE]\n> c\n>\n> <br />\n\n- \n- d\n\n| e |\n| - |\n|   |\n',
+        1,
+      ),
+    ).toEqual(['MAIN', 'BLOCKQUOTE', 'DIV', 'LI', 'TD'])
+    expect(await blank('<br />\n', 2)).toEqual([])
+  }))
+
+test('print asks for the system interface font before Arial', () =>
+  run(async (editor) => {
+    editor.loadDocument({ ...input, text: 'Body\n' })
+    expect((await editor.printableSnapshot()).styles).toContain(
+      'font: 11pt/1.5 -apple-system, BlinkMacSystemFont, system-ui, Arial, sans-serif;',
+    )
+  }))
+
+test('a print with its own exportImage leaves a copy, a cut and another print with the adapter', async () => {
+  const smaller = vi.fn(async () => ({
+    bytes: alternatePNG,
+    mimeType: 'image/png',
+  }))
+  const written: ClipboardOutput[] = []
+  await run(
+    async (editor, _root, ctx) => {
+      editor.loadDocument({ ...input, text: 'A ![Asset](images/a.png)\n' })
+      const [own, copy, print] = await Promise.all([
+        editor.printableSnapshot(1, { exportImage: smaller }),
+        editor.clipboardSnapshot(),
+        editor.printableSnapshot(),
+      ])
+      expect(own.assets.map((asset) => asset.bytes)).toEqual([alternatePNG])
+      expect(copy.images.map(({ image }) => image?.bytes)).toEqual([pngBytes])
+      expect(print.assets.map((asset) => asset.bytes)).toEqual([pngBytes])
+      const view = ctx.get(editorViewCtx)
+      view.dispatch(
+        view.state.tr.setSelection(new AllSelection(view.state.doc)),
+      )
+      view.dom.dispatchEvent(
+        new Event('cut', { bubbles: true, cancelable: true }),
+      )
+      await vi.waitFor(() => expect(written).toHaveLength(1))
+      expect(written[0]!.images[0]!.image!.bytes).toEqual(pngBytes)
+      expect(smaller.mock.calls).toEqual([
+        [
+          'images/a.png',
+          expect.objectContaining({
+            documentId: 'print-review',
+            generation: 1,
+          }),
+        ],
+      ])
+    },
+    images,
+    undefined,
+    {
+      clipboard(output) {
+        written.push(output)
+      },
+    },
+  )
+})
+
+test('exportImage prints images in an editor that has no adapter', () =>
+  run(async (editor) => {
+    const text = 'Before ![Asset](images/a.png) after\n'
+    editor.loadDocument({ ...input, text })
+    const printed = await editor.printableSnapshot(1, {
+      exportImage: async () => portable(),
+    })
+    expect(printed.assets.map((asset) => asset.bytes)).toEqual([pngBytes])
+    expect(body(printed.html).querySelector('p > img')).not.toBeNull()
+    await expect(editor.printableSnapshot()).rejects.toMatchObject({
+      code: 'image-unavailable',
+    })
+    editor.insertText('More ', 1)
+    expect(editor.snapshot().text).toContain('![Asset](images/a.png)')
+  }))
+
+const failing = async () => {
+  throw new Error('Storage is unavailable')
+}
+test.each<
+  [string, Partial<ImageAdapter> | undefined, FileAdapter | undefined, string]
+>([
+  ['unreadable', { exportImage: failing }, undefined, 'Storage is unavailable'],
+  [
+    'not image bytes',
+    {
+      exportImage: async () => ({
+        bytes: new Uint8Array([1, 2, 3]),
+        mimeType: 'image/png',
+      }),
+    },
+    undefined,
+    'do not match a supported image format',
+  ],
+  ['without an adapter', undefined, undefined, 'image is unavailable'],
+  [
+    'a file that cannot be exported',
+    undefined,
+    {
+      resolve: async (reference) => ({
+        kind: 'image',
+        url: 'private://photo',
+        label: reference.label,
+      }),
+      exportImage: failing,
+    },
+    'Storage is unavailable',
+  ],
+])(
+  'missingImages describe prints an image as its description: %s',
+  (name, adapter, files, reason) =>
+    run(
+      async (editor) => {
+        const text =
+          'Before![Δ Photo|240](images/a.png)after\r\n\r\n| A | B |\r\n| - | - |\r\n| *x* ![Cell](images/b.png) | y |\r\n\r\n![](images/c.png)\r\n'
+        editor.loadDocument({ ...input, text })
+        const printed = await editor.printableSnapshot(1, {
+          missingImages: 'describe',
+        })
+        const page = body(printed.html)
+        const notes = [...page.querySelectorAll('.inkkit-print-missing-image')]
+        // A file with no label takes its reference as its name.
+        const unnamed = files ? 'images/c.png' : ''
+        expect(notes.map((note) => note.textContent)).toEqual([
+          '[Δ Photo: image unavailable]',
+          '[Cell: image unavailable]',
+          `[${unnamed || 'Image'}: image unavailable]`,
+        ])
+        expect(page.querySelector('p')!.textContent).toBe(
+          'Before[Δ Photo: image unavailable]after',
+        )
+        expect(notes[1]!.closest('td')!.querySelector('em')).not.toBeNull()
+        expect(page.querySelector('img')).toBeNull()
+        expect(printed.html).not.toContain('private://')
+        expect(printed.assets).toEqual([])
+        expect(printed.warnings).toEqual(
+          ['Δ Photo', 'Cell', unnamed].map((description) => ({
+            code: 'image-unavailable',
+            message: expect.stringContaining(reason),
+            description,
+          })),
+        )
+        expect(editor.snapshot()).toMatchObject({ text, dirty: false })
+        await expect(
+          editor.printableSnapshot(1, { missingImages: 'reject' }),
+        ).rejects.toMatchObject({ code: 'image-unavailable' })
+      },
+      adapter && { ...images, ...adapter },
+      files,
+    ),
+)
+
+test('missingImages describe embeds the images it can', () =>
+  run(
+    async (editor) => {
+      editor.loadDocument({
+        ...input,
+        text: '![Lost](lost.png) ![Kept](kept.png)\n',
+      })
+      const printed = await editor.printableSnapshot(1, {
+        missingImages: 'describe',
+      })
+      expect(printed.assets.map((asset) => asset.bytes)).toEqual([pngBytes])
+      expect(body(printed.html).querySelector('img')!.alt).toBe('Kept')
+      expect(printed.warnings.map(({ description }) => description)).toEqual([
+        'Lost',
+      ])
+    },
+    {
+      ...images,
+      exportImage: async (reference) =>
+        reference === 'lost.png' ? failing() : portable(),
+    },
+  ))
+
+test.each([
+  ['with an adapter', images],
+  ['with none', undefined],
+])(
+  'an image in a block kept as source is never left out in silence: %s',
+  (_name, adapter) =>
+    run(async (editor) => {
+      editor.loadDocument({
+        ...input,
+        text: 'X ![Sea|300](a.png) ![](b.png) `![C](c.png)` [^none]\n',
+      })
+      const printed = await editor.printableSnapshot(1, {
+        exportImage: async () => portable(),
+        missingImages: 'describe',
+      })
+      expect(body(printed.html).textContent).toContain('![Sea|300](a.png)')
+      expect(printed.warnings).toEqual(
+        ['Sea', ''].map((description) => ({
+          code: 'image-unavailable',
+          message: expect.stringContaining('source'),
+          description,
+        })),
+      )
+      if (!adapter)
+        await expect(
+          editor.printableSnapshot(1, { exportImage: async () => portable() }),
+        ).rejects.toMatchObject({ code: 'image-unavailable' })
+    }, adapter),
+)
+
+type Change = [string, (editor: InkKitEditor, root: HTMLElement) => unknown]
+const changes: Change[] = [
+  ['an edit', (editor) => expect(editor.insertText('Changed ', 1)).toBe(true)],
+  ['an undo', (editor) => expect(editor.undo()).toBe(true)],
+  [
+    'a change of mode',
+    (editor) => expect(editor.setEditingMode('source')).toBe(true),
+  ],
+  [
+    'an edit of the source',
+    (editor) => {
+      editor.setEditingMode('source')
+      editor.replaceSource('Replaced\n')
+    },
+  ],
+  [
+    'a composition',
+    (editor, root) => {
+      editor.setEditingMode('source')
+      root
+        .querySelector('textarea')!
+        .dispatchEvent(new Event('compositionstart'))
+    },
+  ],
+  [
+    'an import',
+    (editor) => {
+      editor.paste({ text: '', images: [portable()] }).catch(() => {})
+      expect(editor.commandState().pending).toBe(true)
+    },
+  ],
+  [
+    'a reload',
+    (editor) =>
+      editor.reloadDocument({ ...input, generation: 2, text: 'Reloaded\n' }),
+  ],
+  [
+    'another document',
+    (editor) =>
+      editor.loadDocument({
+        documentId: 'other',
+        generation: 2,
+        format: 'txt',
+        text: 'Other',
+      }),
+  ],
+]
+for (const awaited of ['image', 'diagram'] as const) {
+  const held = async (
+    use: (
+      editor: InkKitEditor,
+      root: HTMLElement,
+      hold: () => { reached: () => boolean; release: () => void },
+    ) => Promise<void>,
+  ) => {
+    let gate: Promise<void> | undefined
+    let reached = false
+    const wait = async () => {
+      if (!gate) return
+      reached = true
+      await gate
+    }
+    renderer.render.mockImplementation(async (source) => {
+      if (awaited === 'diagram') await wait()
+      return `<svg viewBox="0 0 100 50"><text>${source.length}</text></svg>`
+    })
+    await run(
+      async (editor, root) => {
+        editor.loadDocument({
+          ...input,
+          text: 'First ![Asset](images/a.png)\n\n~~~mermaid\nflowchart LR\nA --> B\n~~~\n\n- [x] Last ![Asset](images/b.png)\n\n~~~mermaid\nflowchart LR\nB --> C\n~~~\n\nEnd\n',
+        })
+        editor.insertText('Edited ', 1)
+        await use(editor, root, () => {
+          let release!: () => void
+          gate = new Promise((resolve) => {
+            release = resolve
+          })
+          return { reached: () => reached, release }
+        })
+      },
+      {
+        ...images,
+        // Never settles, so the import stays pending.
+        importImage: () => new Promise(() => {}),
+        async exportImage() {
+          if (awaited === 'image') await wait()
+          return portable()
+        },
+      },
+      undefined,
+      undefined,
+      // A preview would draw the diagrams before the print asks for them.
+      { diagramPreview: false },
+    )
+  }
+
+  for (const [name, change] of changes)
+    test(`onEdit continue prints the document of the call after ${name} while ${awaited === 'image' ? 'an image' : 'a diagram'} is awaited`, () =>
+      held(async (editor, root, hold) => {
+        const { reached, release } = hold()
+        const printing = editor.printableSnapshot(1, { onEdit: 'continue' })
+        await vi.waitFor(() => expect(reached()).toBe(true))
+        await change(editor, root)
+        release()
+        const printed = await printing
+        await held(async (calm) =>
+          expect(printed).toEqual(await calm.printableSnapshot()),
+        )
+        expect(printed).toMatchObject({
+          documentId: 'print-review',
+          generation: 1,
+          revision: 1,
+          warnings: [],
+        })
+        expect(printed.assets).toHaveLength(4)
+      }))
+
+  test(`destroy stops a print that continues while ${awaited === 'image' ? 'an image' : 'a diagram'} is awaited`, () =>
+    held(async (editor, _root, hold) => {
+      const { reached } = hold()
+      const rejected = expect(
+        editor.printableSnapshot(1, { onEdit: 'continue' }),
+      ).rejects.toMatchObject({ code: 'destroyed' })
+      await vi.waitFor(() => expect(reached()).toBe(true))
+      await editor.destroy()
+      await rejected
+    }))
+}
+
+test('onEdit continue still refuses a composition, an import and a stale generation at the call', () =>
+  run(
+    async (editor, root) => {
+      const options = { onEdit: 'continue' } as const
+      editor.loadDocument({ ...input, text: 'Text\n' })
+      await expect(editor.printableSnapshot(0, options)).rejects.toMatchObject({
+        code: 'stale-document',
+      })
+      void editor.paste({ text: '', images: [portable()] }).catch(() => {})
+      await expect(editor.printableSnapshot(1, options)).rejects.toMatchObject({
+        code: 'operation-pending',
+      })
+      editor.cancelPendingImports()
+      editor.setEditingMode('source')
+      root
+        .querySelector('textarea')!
+        .dispatchEvent(new Event('compositionstart'))
+      await expect(editor.printableSnapshot(1, options)).rejects.toMatchObject({
+        code: 'composition',
+      })
+    },
+    { ...images, importImage: () => new Promise(() => {}) },
+  ))

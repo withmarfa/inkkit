@@ -215,6 +215,12 @@ function isFolded(state: EditorState, pos: number): boolean {
   return false
 }
 
+export function shownEnd(state: EditorState): number {
+  const { size } = state.doc.content
+  const last = foldKey.getState(state)?.sections.find(({ end }) => end === size)
+  return last?.from ?? size
+}
+
 type Labels = () => Readonly<EditorLabels>
 
 function visibleText(node: ProseNode, comments: boolean): string {

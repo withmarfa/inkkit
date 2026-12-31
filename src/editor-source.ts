@@ -3,6 +3,7 @@ import type { Ctx } from '@milkdown/kit/ctx'
 import { TextSelection } from '@milkdown/kit/prose/state'
 import { imagesRefused } from './paste'
 import { modeSelectionMap } from './mode-selection'
+import { modifierKeys } from './modifier'
 import type { EditingMode, OmittedFiles } from './editor-host-input'
 import { omittedFiles } from './omitted-files'
 import type { ClipboardInput } from './types'
@@ -32,13 +33,6 @@ function hasImageFile(files: FileList): boolean {
 }
 
 const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' })
-
-const modifierKeys: ReadonlySet<string> = new Set([
-  'Shift',
-  'Control',
-  'Alt',
-  'Meta',
-])
 
 export interface SourceTyping {
   pairBrackets: boolean

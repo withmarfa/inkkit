@@ -6,6 +6,13 @@ export const mac =
 export const modHeld = (event: MouseEvent | KeyboardEvent): boolean =>
   mac ? event.metaKey : event.ctrlKey
 
+export const modifierKeys: ReadonlySet<string> = new Set([
+  'Shift',
+  'Control',
+  'Alt',
+  'Meta',
+])
+
 /** With Mod held a click always opens a link; an editor with nothing to edit opens on a plain click unless text is being selected (a double click, or a drag that ended inside the link). */
 export function opensLink(event: MouseEvent, editable: boolean): boolean {
   if (event.button !== 0) return false
