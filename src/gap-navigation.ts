@@ -158,12 +158,12 @@ const leaveCodeUp: Command = (state, dispatch, view) => {
   return true
 }
 
-// The gap past a table's edge when only a gap cursor can stand there: beside another table, or at the end of the table's container.
+// Past a table's edge, where the browser's key goes wrong: the gap beside another table or at the end of the table's container, or front matter shown as properties.
 function tableEdge(
   state: EditorState,
   $head: ResolvedPos,
   { side, dir }: Arrow,
-): ResolvedPos | null {
+): Selection | null {
   let depth = $head.depth
   while (depth > 0 && $head.node(depth).type.spec.tableRole !== 'table') depth--
   const last = (level: number) =>
@@ -175,8 +175,10 @@ function tableEdge(
   )
   const $past = pastHiddenComments(state, $edge, dir)
   const next = dir < 0 ? $past.nodeBefore : $past.nodeAfter
+  if (next && next === hiddenFrontMatter(state))
+    return findShown(state, $past, dir)
   return (!next || next.type.spec.tableRole === 'table') && gaps.valid($edge)
-    ? $edge
+    ? new GapCursor($edge)
     : null
 }
 
@@ -190,8 +192,7 @@ function arrow(key: Arrow): Command {
     if (selection instanceof TextSelection) {
       if ($from.depth === 0 || !view?.endOfTextblock(side)) return false
       if (isInTable(state)) {
-        const $edge = selection.empty && tableEdge(state, $from, key)
-        next = $edge ? new GapCursor($edge) : null
+        next = selection.empty ? tableEdge(state, $from, key) : null
       } else {
         $from = doc.resolve(dir > 0 ? $from.after() : $from.before())
         next = beyond(state, $from, dir, false)
@@ -235,12 +236,11 @@ function edgeLeaf(
   }
 }
 
-// The browser's own key finds only text, and WebKit does not move at all from or towards a picture at the edge.
+// The browser's own key goes past the closing fence of front matter shown as properties and finds only text, and WebKit does not move at all from or towards a picture at the edge.
 function documentEdge(dir: Direction): Command {
-  return (state, dispatch, view) => {
-    const { selection, doc } = state
+  return (state, dispatch) => {
     const inward = dir < 0 ? 1 : -1
-    const $shown = doc.resolve(
+    const $shown = state.doc.resolve(
       dir < 0 ? (hiddenFrontMatter(state)?.nodeSize ?? 0) : shownEnd(state),
     )
     const $past = pastHiddenComments(state, $shown, inward)
@@ -254,12 +254,6 @@ function documentEdge(dir: Direction): Command {
         ? new GapCursor($edge)
         : findShown(state, $edge, inward)
     if (!next) return false
-    if (
-      selection instanceof TextSelection &&
-      next instanceof TextSelection &&
-      !(view && inFoldedCallout(view, next.head))
-    )
-      return false
     dispatch?.(state.tr.setSelection(next).scrollIntoView())
     return true
   }

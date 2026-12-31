@@ -72,6 +72,11 @@ test('front matter shown as properties is not the start of the document', async 
     [`${table}\n\n${picture}`, `${table.replace('A', 'XYZA')}\n\n${picture}`],
     [`${picture}\n\nTwo`, `${picture}\n\nXYZ\n\nTwo`],
     [`%%c%%\n\n${picture}`, `%%c%%\n\n${picture}\n\nXYZ`],
+    ['One\n\nEnd', 'XYZOne\n\nEnd'],
+    [`${table}\n\nEnd`, `${table.replace('A', 'XYZA')}\n\nEnd`],
+    [`${code}\n\nEnd`, `${code.replace('ab', 'XYZab')}\n\nEnd`],
+    ['- [ ] task\n\nEnd', '- [ ] XYZtask\n\nEnd'],
+    ['> [!note] T\n> Body\n\nEnd', '> [!note] T\n> XYZBody\n\nEnd'],
   ] as const) {
     await load(page, `${properties}\n\n${body}\n`)
     await expect(front).toHaveAttribute('data-state', 'properties')
@@ -79,6 +84,20 @@ test('front matter shown as properties is not the start of the document', async 
       `${properties}\n\n${saved}\n`,
     )
     await expect(front).toHaveAttribute('data-state', 'properties')
+  }
+})
+
+test('the start of the document is reached from text in a callout or code block there', async ({
+  page,
+  openFixture,
+}) => {
+  await openFixture('images')
+  for (const [body, saved] of [
+    [code, code.replace('ab', 'XYZab')],
+    ['> [!note] T\n> Body', '> [!note] T\n> XYZBody'],
+  ]) {
+    await load(page, `${body}\n\nEnd\n`)
+    expect(await typed(page, [documentStart]), body).toBe(`${saved}\n\nEnd\n`)
   }
 })
 
@@ -96,6 +115,8 @@ test('Up into front matter shown as properties goes where text can be typed', as
     ['***\n\nTwo', ['ArrowUp', 'ArrowUp']],
     [`%%c%%\n\n${code}`, [lineStart, 'ArrowUp']],
     [code, [lineStart, 'ArrowUp']],
+    [`${table}\n\nTwo`, ['ArrowUp', 'ArrowUp', 'ArrowUp']],
+    [`%%c%%\n\n${table}\n\nTwo`, ['ArrowUp', 'ArrowUp', 'ArrowUp']],
   ] as const) {
     await load(page, `${properties}\n\n${body}\n`)
     await expect(front).toHaveAttribute('data-state', 'properties')
