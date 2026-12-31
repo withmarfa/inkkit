@@ -18,6 +18,9 @@ import { hasAuthoredImagesInLiterals, printableMarkdown } from '../print'
 import { InkKitError } from '../types'
 import type { FormatHandler } from './types'
 
+const keptImage =
+  'An image in a block that InkKit keeps as source cannot be embedded.'
+
 export const markdownFormat: FormatHandler = {
   format: 'md',
   promise: 'exact',
@@ -34,21 +37,23 @@ export const markdownFormat: FormatHandler = {
   pendingExport: (ctx, text) => ctx.get(parserCtx)(text),
   literalPaste: (input) => input.markdown ?? input.text,
   async print({ text, doc, signal, output, images, diagrams, missingImages }) {
-    if (
-      !output.images() &&
-      !output.files() &&
+    const keepsImages = () =>
       hasAuthoredImagesInLiterals(doc.content, (source) =>
         output.ctx().get(remarkCtx).parse(source),
       )
-    ) {
-      if (!images && missingImages !== 'describe')
+    const describes = missingImages === 'describe'
+    if (!output.images() && !output.files() && keepsImages()) {
+      if (images || describes) doc = parseWithImages(output.ctx(), text)
+      if (!describes && keepsImages())
         throw new InkKitError(
           'image-unavailable',
-          'No image adapter is configured for the authored images.',
+          images
+            ? keptImage
+            : 'No image adapter is configured for the authored images.',
         )
-      doc = parseWithImages(output.ctx(), text)
     }
-    return printableMarkdown(
+    const kept = describes && keepsImages()
+    const page = await printableMarkdown(
       doc.content,
       output.ctx().get(editorViewCtx).state.schema,
       images,
@@ -60,6 +65,14 @@ export const markdownFormat: FormatHandler = {
       editorLabels(output.ctx()),
       missingImages,
     )
+    if (!kept) return page
+    return {
+      ...page,
+      warnings: [
+        ...page.warnings,
+        { code: 'image-unavailable', message: keptImage, description: '' },
+      ],
+    }
   },
   async clipboard({ snapshot, all, version, output, run, assertCurrent }) {
     const { schema, selection } = output.ctx().get(editorViewCtx).state

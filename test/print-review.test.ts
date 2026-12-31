@@ -1008,6 +1008,33 @@ test('missingImages describe embeds the images it can', () =>
     },
   ))
 
+test.each([
+  ['with an adapter', images],
+  ['with none', undefined],
+])(
+  'an image in a block kept as source is never left out in silence: %s',
+  (_name, adapter) =>
+    run(async (editor) => {
+      editor.loadDocument({ ...input, text: 'X ![A](a.png) [^none]\n' })
+      const printed = await editor.printableSnapshot(1, {
+        exportImage: async () => portable(),
+        missingImages: 'describe',
+      })
+      expect(body(printed.html).textContent).toContain('![A](a.png)')
+      expect(printed.warnings).toEqual([
+        {
+          code: 'image-unavailable',
+          message: expect.stringContaining('source'),
+          description: '',
+        },
+      ])
+      if (!adapter)
+        await expect(
+          editor.printableSnapshot(1, { exportImage: async () => portable() }),
+        ).rejects.toMatchObject({ code: 'image-unavailable' })
+    }, adapter),
+)
+
 type Change = [string, (editor: InkKitEditor, root: HTMLElement) => unknown]
 const changes: Change[] = [
   ['an edit', (editor) => expect(editor.insertText('Changed ', 1)).toBe(true)],
