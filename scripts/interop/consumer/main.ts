@@ -283,8 +283,14 @@ function caretGeometry(engineLine: boolean) {
   const surface = view()
   const bar = surface.parentElement?.querySelector(':scope > .inkkit-caret')
   const selection = getSelection()!
-  const node = selection.focusNode
-  const offset = selection.focusOffset
+  let node = selection.focusNode
+  let offset = selection.focusOffset
+  // After the first letter on an empty line, WebKit 27 leaves the caret in the paragraph, behind its text.
+  const behind = node?.childNodes[offset - 1]
+  if (behind instanceof Text) {
+    node = behind
+    offset = behind.length
+  }
   if (!node) throw Error('The page has no caret')
   if (node.nodeType !== Node.TEXT_NODE) {
     const line = (node as Element)
