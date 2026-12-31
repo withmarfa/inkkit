@@ -30,3 +30,18 @@ test('Enter in an empty paragraph inside a callout adds a paragraph and keeps th
   })
   expect(saved).toBe('> [!NOTE]\n> Body\n>\n> <br />\n>\n> <br />\n>\n> More\n')
 })
+
+for (const [source, typed, expected] of [
+  ['word\n', '~~abc~~', 'word\\~\\~abc\\~\\~\n'],
+  ['word\r\n', '~abc~d', 'word\\~abc\\~d\r\n'],
+  ['é\n', '~~abc~~', 'é~~abc~~\n'],
+  ['from\n', ' ~5 to ~6, ~/x', 'from ~5 to ~6, ~/x\n'],
+] as const)
+  test(`tildes typed as ${JSON.stringify(typed)} after ${JSON.stringify(source)} read back as shown`, async () => {
+    expect(
+      await edit(source, ({ caret, type }) => {
+        caret(source.trim())
+        type(typed)
+      }),
+    ).toBe(expected)
+  })

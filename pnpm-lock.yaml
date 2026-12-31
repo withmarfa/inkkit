@@ -183,14 +183,13 @@ settings:
 
 overrides:
   mdast-util-to-markdown: 2.2.2
-  prosemirror-history: 1.5.1
-  prosemirror-transform: 1.13.1
-  prosemirror-view: 1.42.6
+  prosemirror-view: 1.42.9
 
 patchedDependencies:
   micromark-util-edit-map@1.0.0: 9feef50a436a34f8b764cca1530262afbd2c1d62b3f0a172d77f7f98906af335
-  prosemirror-transform@1.13.1: 209205e6172fef5e07c468197281bde10ca628e3e2dc9603cff142f051775cf7
-  prosemirror-view@1.42.6: 875aae2f942e1e7a3f80cba592ba21d8b4d3f89a488acb070b46dd27a7a39d88
+  prosemirror-history@1.5.3: 6643af06b68dd16be379cce1cb545b7959492d78fc0bb1284a92f4d9c07196a4
+  prosemirror-transform@1.14.0: 9737f494266a38be83122c35728ce806067e2fe62e3f5442e3af3b69b49f23b8
+  prosemirror-view@1.42.9: f6e06e1a9581ea808786725ff00a89e8031e55ca0853351c0af18518e37d6788
 
 importers:
 
@@ -2539,8 +2538,8 @@ packages:
   prosemirror-gapcursor@1.4.1:
     resolution: {integrity: sha512-pMdYaEnjNMSwl11yjEGtgTmLkR08m/Vl+Jj443167p9eB3HVQKhYCc4gmHVDsLPODfZfjr/MmirsdyZziXbQKw==}
 
-  prosemirror-history@1.5.1:
-    resolution: {integrity: sha512-onlwnqKvgtFg6srZOmDOAhlAy1FIHQpOExORybX0S+DvJepE5tPALrB9iGet/2sqqqrelSnB10OoiOJqAvu2DA==}
+  prosemirror-history@1.5.3:
+    resolution: {integrity: sha512-eVxyydMxDLDud1kfuLjv6TgNeu0gsjoSSZC88gRlZezUblmfhOjPPBI2Xe26619EwlO/0vdeeyio7DQTXj8GrA==}
 
   prosemirror-inputrules@1.7.0:
     resolution: {integrity: sha512-8osbijqTD9BtFWbtWbrJ47zvwwiC4/+Y993VzCKRYjPw3jK+CixvRlFu7UgT6mExqPnu12WOh+IF9l6921vqhA==}
@@ -2566,11 +2565,11 @@ packages:
   prosemirror-tables@1.8.5:
     resolution: {integrity: sha512-V/0cDCsHKHe/tfWkeCmthNUcEp1IVO3p6vwN8XtwE9PZQLAZJigbw3QoraAdfJPir4NKJtNvOB8oYGKRl+t0Dw==}
 
-  prosemirror-transform@1.13.1:
-    resolution: {integrity: sha512-51Zo6e7ZdZw6VQh1TS3HMHgEbUWmEDm8bXsytl8ZEIGy2yffhHHd6ztB6RP43KXMC+jWCXuZFqOJurty2A8eFw==}
+  prosemirror-transform@1.14.0:
+    resolution: {integrity: sha512-jlK8a3GCPkk7KsFPR6I5FhSXL7PuwcIskvXXEFYf6GirCaXh7DIfkEO+fVgHSBRLVIIjuEOP7aZjeu/REJNYOA==}
 
-  prosemirror-view@1.42.6:
-    resolution: {integrity: sha512-3g25f6hKV2bBxo3puH3EcYWmmVNSH0iWmNsMVT7sugDSpA025jgpOLarcDWr39SdzPjYMaiYtRdNtXialPSjEQ==}
+  prosemirror-view@1.42.9:
+    resolution: {integrity: sha512-bKbfzeKZOu2H2JQU2TaJmYu6EBcor3VnGIR4jR31cbEt1ztUnfUB6bKGV1+fJzOJdrVWR+tRU0208zM3oQx4wA==}
 
   punycode@2.3.1:
     resolution: {integrity: sha512-vYt7UD1U9Wg6138shLtLOvdAu+8DsC/ilFtEVHcH+wydcSpNE20AfSOduf6MkRFahL5FY7X1oU7nKVZFtfq8Fg==}
@@ -3848,15 +3847,15 @@ snapshots:
       prosemirror-commands: 1.7.3
       prosemirror-dropcursor: 1.8.4
       prosemirror-gapcursor: 1.4.1
-      prosemirror-history: 1.5.1
+      prosemirror-history: 1.5.3(patch_hash=6643af06b68dd16be379cce1cb545b7959492d78fc0bb1284a92f4d9c07196a4)
       prosemirror-inputrules: 1.7.0
       prosemirror-keymap: 1.2.3
       prosemirror-model: 1.26.0
       prosemirror-schema-list: 1.6.1
       prosemirror-state: 1.4.4
       prosemirror-tables: 1.8.5
-      prosemirror-transform: 1.13.1(patch_hash=209205e6172fef5e07c468197281bde10ca628e3e2dc9603cff142f051775cf7)
-      prosemirror-view: 1.42.6(patch_hash=875aae2f942e1e7a3f80cba592ba21d8b4d3f89a488acb070b46dd27a7a39d88)
+      prosemirror-transform: 1.14.0(patch_hash=9737f494266a38be83122c35728ce806067e2fe62e3f5442e3af3b69b49f23b8)
+      prosemirror-view: 1.42.9(patch_hash=f6e06e1a9581ea808786725ff00a89e8031e55ca0853351c0af18518e37d6788)
 
   '@milkdown/transformer@7.28.1(supports-color@10.2.2)':
     dependencies:
@@ -5715,45 +5714,45 @@ snapshots:
 
   prosemirror-changeset@2.5.1:
     dependencies:
-      prosemirror-transform: 1.13.1(patch_hash=209205e6172fef5e07c468197281bde10ca628e3e2dc9603cff142f051775cf7)
+      prosemirror-transform: 1.14.0(patch_hash=9737f494266a38be83122c35728ce806067e2fe62e3f5442e3af3b69b49f23b8)
 
   prosemirror-commands@1.7.3:
     dependencies:
       prosemirror-model: 1.26.0
       prosemirror-state: 1.4.4
-      prosemirror-transform: 1.13.1(patch_hash=209205e6172fef5e07c468197281bde10ca628e3e2dc9603cff142f051775cf7)
+      prosemirror-transform: 1.14.0(patch_hash=9737f494266a38be83122c35728ce806067e2fe62e3f5442e3af3b69b49f23b8)
 
   prosemirror-drop-indicator@0.1.6:
     dependencies:
       '@ocavue/utils': 1.14.0
       prosemirror-model: 1.26.0
       prosemirror-state: 1.4.4
-      prosemirror-view: 1.42.6(patch_hash=875aae2f942e1e7a3f80cba592ba21d8b4d3f89a488acb070b46dd27a7a39d88)
+      prosemirror-view: 1.42.9(patch_hash=f6e06e1a9581ea808786725ff00a89e8031e55ca0853351c0af18518e37d6788)
 
   prosemirror-dropcursor@1.8.4:
     dependencies:
       prosemirror-state: 1.4.4
-      prosemirror-transform: 1.13.1(patch_hash=209205e6172fef5e07c468197281bde10ca628e3e2dc9603cff142f051775cf7)
-      prosemirror-view: 1.42.6(patch_hash=875aae2f942e1e7a3f80cba592ba21d8b4d3f89a488acb070b46dd27a7a39d88)
+      prosemirror-transform: 1.14.0(patch_hash=9737f494266a38be83122c35728ce806067e2fe62e3f5442e3af3b69b49f23b8)
+      prosemirror-view: 1.42.9(patch_hash=f6e06e1a9581ea808786725ff00a89e8031e55ca0853351c0af18518e37d6788)
 
   prosemirror-gapcursor@1.4.1:
     dependencies:
       prosemirror-keymap: 1.2.3
       prosemirror-model: 1.26.0
       prosemirror-state: 1.4.4
-      prosemirror-view: 1.42.6(patch_hash=875aae2f942e1e7a3f80cba592ba21d8b4d3f89a488acb070b46dd27a7a39d88)
+      prosemirror-view: 1.42.9(patch_hash=f6e06e1a9581ea808786725ff00a89e8031e55ca0853351c0af18518e37d6788)
 
-  prosemirror-history@1.5.1:
+  prosemirror-history@1.5.3(patch_hash=6643af06b68dd16be379cce1cb545b7959492d78fc0bb1284a92f4d9c07196a4):
     dependencies:
       prosemirror-state: 1.4.4
-      prosemirror-transform: 1.13.1(patch_hash=209205e6172fef5e07c468197281bde10ca628e3e2dc9603cff142f051775cf7)
-      prosemirror-view: 1.42.6(patch_hash=875aae2f942e1e7a3f80cba592ba21d8b4d3f89a488acb070b46dd27a7a39d88)
+      prosemirror-transform: 1.14.0(patch_hash=9737f494266a38be83122c35728ce806067e2fe62e3f5442e3af3b69b49f23b8)
+      prosemirror-view: 1.42.9(patch_hash=f6e06e1a9581ea808786725ff00a89e8031e55ca0853351c0af18518e37d6788)
       rope-sequence: 1.3.4
 
   prosemirror-inputrules@1.7.0:
     dependencies:
       prosemirror-state: 1.4.4
-      prosemirror-transform: 1.13.1(patch_hash=209205e6172fef5e07c468197281bde10ca628e3e2dc9603cff142f051775cf7)
+      prosemirror-transform: 1.14.0(patch_hash=9737f494266a38be83122c35728ce806067e2fe62e3f5442e3af3b69b49f23b8)
 
   prosemirror-keymap@1.2.3:
     dependencies:
@@ -5767,43 +5766,43 @@ snapshots:
   prosemirror-safari-ime-span@1.0.4:
     dependencies:
       prosemirror-state: 1.4.4
-      prosemirror-view: 1.42.6(patch_hash=875aae2f942e1e7a3f80cba592ba21d8b4d3f89a488acb070b46dd27a7a39d88)
+      prosemirror-view: 1.42.9(patch_hash=f6e06e1a9581ea808786725ff00a89e8031e55ca0853351c0af18518e37d6788)
 
   prosemirror-schema-list@1.6.1:
     dependencies:
       prosemirror-model: 1.26.0
       prosemirror-state: 1.4.4
-      prosemirror-transform: 1.13.1(patch_hash=209205e6172fef5e07c468197281bde10ca628e3e2dc9603cff142f051775cf7)
+      prosemirror-transform: 1.14.0(patch_hash=9737f494266a38be83122c35728ce806067e2fe62e3f5442e3af3b69b49f23b8)
 
   prosemirror-search@1.1.2:
     dependencies:
       prosemirror-model: 1.26.0
       prosemirror-state: 1.4.4
-      prosemirror-view: 1.42.6(patch_hash=875aae2f942e1e7a3f80cba592ba21d8b4d3f89a488acb070b46dd27a7a39d88)
+      prosemirror-view: 1.42.9(patch_hash=f6e06e1a9581ea808786725ff00a89e8031e55ca0853351c0af18518e37d6788)
 
   prosemirror-state@1.4.4:
     dependencies:
       prosemirror-model: 1.26.0
-      prosemirror-transform: 1.13.1(patch_hash=209205e6172fef5e07c468197281bde10ca628e3e2dc9603cff142f051775cf7)
-      prosemirror-view: 1.42.6(patch_hash=875aae2f942e1e7a3f80cba592ba21d8b4d3f89a488acb070b46dd27a7a39d88)
+      prosemirror-transform: 1.14.0(patch_hash=9737f494266a38be83122c35728ce806067e2fe62e3f5442e3af3b69b49f23b8)
+      prosemirror-view: 1.42.9(patch_hash=f6e06e1a9581ea808786725ff00a89e8031e55ca0853351c0af18518e37d6788)
 
   prosemirror-tables@1.8.5:
     dependencies:
       prosemirror-keymap: 1.2.3
       prosemirror-model: 1.26.0
       prosemirror-state: 1.4.4
-      prosemirror-transform: 1.13.1(patch_hash=209205e6172fef5e07c468197281bde10ca628e3e2dc9603cff142f051775cf7)
-      prosemirror-view: 1.42.6(patch_hash=875aae2f942e1e7a3f80cba592ba21d8b4d3f89a488acb070b46dd27a7a39d88)
+      prosemirror-transform: 1.14.0(patch_hash=9737f494266a38be83122c35728ce806067e2fe62e3f5442e3af3b69b49f23b8)
+      prosemirror-view: 1.42.9(patch_hash=f6e06e1a9581ea808786725ff00a89e8031e55ca0853351c0af18518e37d6788)
 
-  prosemirror-transform@1.13.1(patch_hash=209205e6172fef5e07c468197281bde10ca628e3e2dc9603cff142f051775cf7):
+  prosemirror-transform@1.14.0(patch_hash=9737f494266a38be83122c35728ce806067e2fe62e3f5442e3af3b69b49f23b8):
     dependencies:
       prosemirror-model: 1.26.0
 
-  prosemirror-view@1.42.6(patch_hash=875aae2f942e1e7a3f80cba592ba21d8b4d3f89a488acb070b46dd27a7a39d88):
+  prosemirror-view@1.42.9(patch_hash=f6e06e1a9581ea808786725ff00a89e8031e55ca0853351c0af18518e37d6788):
     dependencies:
       prosemirror-model: 1.26.0
       prosemirror-state: 1.4.4
-      prosemirror-transform: 1.13.1(patch_hash=209205e6172fef5e07c468197281bde10ca628e3e2dc9603cff142f051775cf7)
+      prosemirror-transform: 1.14.0(patch_hash=9737f494266a38be83122c35728ce806067e2fe62e3f5442e3af3b69b49f23b8)
 
   punycode@2.3.1: {}
 

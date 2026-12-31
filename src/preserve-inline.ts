@@ -358,6 +358,7 @@ export function retainText(
           ),
       )
   }
+  const striking = strikingTildes(after)
   const inserted = after
     .slice(prefix, after.length - suffix)
     .split('')
@@ -367,6 +368,7 @@ export function retainText(
         (character === '%' || character === '=') &&
         (after[at - 1] === character || after[at + 1] === character)
       return delimiter ||
+        striking.has(at) ||
         /[\\`*_[\]<>]/.test(character) ||
         (inTable && character === '|')
         ? `\\${character}`
@@ -382,6 +384,24 @@ export function retainText(
         inserted,
         rest.slice(blanks.length),
       )
+}
+
+// GFM reads two runs of one or two tildes around text as a strikethrough, even inside a word.
+function strikingTildes(text: string): Set<number> {
+  const found = new Set<number>()
+  for (const run of ['~', '~~']) {
+    const at = (pattern: string) =>
+      [...text.matchAll(new RegExp(pattern, 'g'))].map(({ index }) => index)
+    const opening = at(`(?<!~)${run}(?=[^\\s~])`)
+    const closing = at(`(?<=[^\\s~])${run}(?!~)`)
+    for (const index of [
+      ...opening.filter((index) => index < closing.at(-1)!),
+      ...closing.filter((index) => index > opening[0]!),
+    ])
+      for (let offset = 0; offset < run.length; offset++)
+        found.add(index + offset)
+  }
+  return found
 }
 
 const characterReference = /&(?:#[xX][\da-fA-F]+|#\d+|[A-Za-z][A-Za-z\d]*);/g

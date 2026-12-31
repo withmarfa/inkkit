@@ -209,7 +209,7 @@ What remained was ProseMirror's own cost. `DecorationSet.forChild` scanned every
 
 ### Folded sections after the scan fix, 3 December 2026
 
-`patches/prosemirror-view@1.42.6.patch` now has `forChild` read only the inline decorations, which it filters once for each set. Node decorations never matched there, so nothing else changes. Folding is still one class on each hidden block, so the document, the guards and the `inkkit-folded-content` rule are as before.
+The `prosemirror-view` patch in `patches/` now has `forChild` read only the inline decorations, which it filters once for each set. Node decorations never matched there, so nothing else changes. Folding is still one class on each hidden block, so the document, the guards and the `inkkit-folded-content` rule are as before.
 
 Measured with `scripts/measure-browser/folded-typing.spec.ts` on an Apple M4 Pro, macOS 27.0, Playwright 1.64.0, development fixture, a heading every five blocks, every section folded but the one edited, five fresh pages per cell, medians in milliseconds. `insertText` is the facade call; `key` is a trusted `x` through the next frame. The machine was shared (load average 8 to 14), so treat differences under about 20% as noise. "Open" is the same note with no section folded.
 

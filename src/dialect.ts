@@ -7,6 +7,7 @@ import {
 import type { Ctx, MilkdownPlugin } from '@milkdown/kit/ctx'
 import type { Node as ProseNode } from '@milkdown/kit/prose/model'
 import {
+  bulletListSchema,
   codeLineEndPlugin,
   commonmark,
   docSchema,
@@ -17,6 +18,7 @@ import {
   headingSchema,
   htmlSchema,
   imageSchema,
+  orderedListSchema,
   paragraphSchema,
   remarkInlineLinkPlugin,
   remarkLineBreak,
@@ -174,7 +176,7 @@ const wrappers = new Set([
 const transparent = new Set(['emphasis', 'strong', 'delete'])
 const blocks = new Set(['paragraph', 'heading', 'tableCell'])
 
-// Mirrors the autolink test in mdast-util-to-markdown 2.2.0. False for any link `keepFormattingClosed` could still move to brackets.
+// Mirrors the autolink test in mdast-util-to-markdown 2.2.2. False for any link `keepFormattingClosed` could still move to brackets.
 function writesAngle(node: Link, inTable: boolean): boolean {
   const [child, ...rest] = node.children
   return (
@@ -693,6 +695,20 @@ const markMarkers = $remark('inkkitMarkMarkers', () => () => (tree, file) => {
   walk(tree as Nodes)
 })
 
+// The preset stores a list's marker or delimiter, which only `remarkMarker` reads back, so a pasted one would make the import flatten the list (preset-commonmark 7.28.1).
+const listsWithoutMarkers = [
+  bulletListSchema.extendSchema((base) => (ctx) => {
+    const schema = base(ctx)
+    const { marker, ...attrs } = schema.attrs!
+    return { ...schema, attrs }
+  }),
+  orderedListSchema.extendSchema((base) => (ctx) => {
+    const schema = base(ctx)
+    const { delimiter, ...attrs } = schema.attrs!
+    return { ...schema, attrs }
+  }),
+].flat()
+
 const inlineSource = htmlSchema.extendSchema((previous) => (ctx) => {
   const schema = previous(ctx)
   return {
@@ -710,7 +726,7 @@ const inlineSource = htmlSchema.extendSchema((previous) => (ctx) => {
   }
 })
 
-// The preset's plugin reads positions from the first step against the final document and resets break attributes, turning a soft break into a hard one (preset-commonmark 7.22.3).
+// The preset's plugin clears every mark from a hard break, which splits the formatting around it; here only code comes off (preset-commonmark 7.28.1).
 const breaksWithoutMarks = $prose(
   (ctx) =>
     new Plugin({
@@ -842,14 +858,14 @@ const imageWriter: MilkdownPlugin = (ctx) => async () => {
   })
 }
 
-// preset-commonmark 7.22.3 drops a paragraph's final break; this writer keeps it.
+// preset-commonmark 7.28.1 drops a paragraph's final breaks and the spaces after them; this writer keeps them.
 const preserveSpacerParagraphs = paragraphSchema.extendSchema(
   (base) => (ctx) => {
     const schema = base(ctx)
     return {
       ...schema,
       attrs: { ...schema.attrs, align: { default: null } },
-      // The preset's rule reads no attributes, so pasted alignment never reaches Markdown (preset-commonmark 7.22.3).
+      // The preset's rule reads no attributes, so pasted alignment never reaches Markdown (preset-commonmark 7.28.1).
       parseDOM: [{ tag: 'p' }],
       toDOM: (node) => {
         const [tag, attrs, hole] = schema.toDOM!(node) as [
@@ -894,7 +910,6 @@ const preserveSpacerParagraphs = paragraphSchema.extendSchema(
             state.closeNode()
             return
           }
-          // The preset's writer also drops a break and the spaces after it (preset-commonmark 7.28.1).
           if (last) {
             state.openNode('paragraph')
             state.next(node.content)
@@ -1070,7 +1085,7 @@ type CellToMarkdown = ReturnType<
   ReturnType<Parameters<typeof tableCellSchema.extendSchema>[0]>
 >['toMarkdown']
 
-// preset-gfm 7.22.3 drops the final break of a cell holding one paragraph.
+// preset-gfm 7.28.1 drops the final breaks of a cell holding one paragraph.
 function cellToMarkdown(base: CellToMarkdown): CellToMarkdown {
   return {
     ...base,
@@ -1255,6 +1270,7 @@ export function createDialect(
     createLiteralPreservation(images || files),
     commonmarkWithLiteralReferences,
     listOrder,
+    listsWithoutMarkers,
     inlineSource,
     preservingSoftBreaks,
     markMarkers,

@@ -1,0 +1,39 @@
+diff --git a/dist/index.cjs b/dist/index.cjs
+index 145a79038e493d030784da7c94eecbdac1d8979f..828ce59bde5a34beb7c140e700da4f54c204a3c4 100644
+--- a/dist/index.cjs
++++ b/dist/index.cjs
+@@ -312,7 +312,7 @@ function histTransaction(history, state, redo) {
+   var pop = (redo ? history.undone : history.done).popEvent(state, preserveItems);
+   if (!pop) return null;
+   var selection = pop.selection.resolve(pop.transform.doc);
+-  var added = (redo ? history.done : history.undone).addTransform(pop.transform, (history.selectionMoved ? selectionFromChanges(state, pop.transform) : state.selection).getBookmark(), histOptions, preserveItems);
++  var added = (redo ? history.done : history.undone).addTransform(pop.transform, state.selection.getBookmark(), histOptions, preserveItems);
+   var newHist = new HistoryState(redo ? added : pop.remaining, redo ? pop.remaining : added, null, 0, -1, true);
+   return pop.transform.setSelection(selection).setMeta(historyKey, {
+     redo: redo,
+diff --git a/dist/index.js b/dist/index.js
+index 90aca24c43efef1bded74f21230b60d9ac410ff4..3f6a1daa8d5b487564fe750caabf4833a8078523 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -348,7 +348,7 @@ function histTransaction(history, state, redo) {
+     if (!pop)
+         return null;
+     let selection = pop.selection.resolve(pop.transform.doc);
+-    let added = (redo ? history.done : history.undone).addTransform(pop.transform, (history.selectionMoved ? selectionFromChanges(state, pop.transform) : state.selection).getBookmark(), histOptions, preserveItems);
++    let added = (redo ? history.done : history.undone).addTransform(pop.transform, state.selection.getBookmark(), histOptions, preserveItems);
+     let newHist = new HistoryState(redo ? added : pop.remaining, redo ? pop.remaining : added, null, 0, -1, true);
+     return pop.transform.setSelection(selection).setMeta(historyKey, { redo, historyState: newHist });
+ }
+diff --git a/src/history.ts b/src/history.ts
+index 1dce87d721a2815938d292035b8341f1b3e1549f..c4a1469829089d9630e3d6d7907d54449f673398 100644
+--- a/src/history.ts
++++ b/src/history.ts
+@@ -358,7 +358,7 @@ function histTransaction(history: HistoryState, state: EditorState, redo: boolea
+   let selection = pop.selection!.resolve(pop.transform.doc)
+   let added = (redo ? history.done : history.undone).addTransform(
+     pop.transform,
+-    (history.selectionMoved ? selectionFromChanges(state, pop.transform) : state.selection).getBookmark(),
++    state.selection.getBookmark(),
+     histOptions,
+     preserveItems)
+ 

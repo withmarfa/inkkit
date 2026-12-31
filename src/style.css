@@ -1125,6 +1125,8 @@
 
 .inkkit-root .ProseMirror ul,
 .inkkit-root .ProseMirror ol {
+  /* A host's CSS reset often removes list markers; this restores the browser's own. */
+  list-style: revert;
   margin: 0 0
     var(--inkkit-paragraph-spacing, calc(var(--_inkkit-font-size) * 0.667));
   padding-left: calc(var(--_inkkit-font-size) * 1.733);

@@ -1,0 +1,76 @@
+diff --git a/dist/index.cjs b/dist/index.cjs
+index 095c7db7faf0cb0d2a51b82a27ad9aff4798af95..c17572b12ea818a361578eb7cc03d725082d143b 100644
+--- a/dist/index.cjs
++++ b/dist/index.cjs
+@@ -997,7 +997,7 @@ function _removeMark(tr, from, to, mark) {
+   var matched = [],
+     step = 0;
+   tr.doc.nodesBetween(from, to, function (node, pos) {
+-    if (!node.isInline || !node.isAtom) return;
++    if (!node.isInline) return;
+     step++;
+     var toRemove = null;
+     if (mark instanceof prosemirrorModel.MarkType) {
+@@ -1472,7 +1472,7 @@ var Fitter = function () {
+               parent: parent,
+               wrap: _wrap
+             };
+-            if (parent && match.matchType(parent.type) || type.spec.isolating) break;
++            if (parent && match.matchType(parent.type)) break;
+           }
+         }
+       }
+diff --git a/dist/index.js b/dist/index.js
+index bc7027cb5ae7e6305434391eee1d61c717ebd3f2..e01f01b4355992e388302e29e4138661019d84a1 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -1085,7 +1085,7 @@ function addMark(tr, from, to, mark) {
+ function removeMark(tr, from, to, mark) {
+     let matched = [], step = 0;
+     tr.doc.nodesBetween(from, to, (node, pos) => {
+-        if (!node.isInline || !node.isAtom)
++        if (!node.isInline)
+             return;
+         step++;
+         let toRemove = null;
+@@ -1649,8 +1649,8 @@ class Fitter {
+                     else if (pass == 2 && first && (wrap = match.findWrapping(first.type)))
+                         return { sliceDepth, frontierDepth, parent, wrap };
+                     // Don't continue looking further up if the parent node
+-                    // would fit here or this is an isolating node.
+-                    if (parent && match.matchType(parent.type) || type.spec.isolating)
++                    // would fit here.
++                    if (parent && match.matchType(parent.type))
+                         break;
+                 }
+             }
+diff --git a/src/mark.ts b/src/mark.ts
+index 9589445039869049faf78a8c69455175d84edf02..96e1306811bbd1c58f4f46eeb45883b5048bd741 100644
+--- a/src/mark.ts
++++ b/src/mark.ts
+@@ -21,7 +21,8 @@ export function addMark(tr: Transform, from: number, to: number, mark: Mark) {
+ export function removeMark(tr: Transform, from: number, to: number, mark?: Mark | MarkType | null) {
+   let matched: {style: Mark, from: number, to: number, step: number}[] = [], step = 0
+   tr.doc.nodesBetween(from, to, (node, pos) => {
+-    if (!node.isInline || !node.isAtom) return
++    // An inline node with content, such as a comment, can carry the mark too.
++    if (!node.isInline) return
+     step++
+     let toRemove = null
+     if (mark instanceof MarkType) {
+diff --git a/src/replace.ts b/src/replace.ts
+index 5e89eea3e8b6f24afd355bbe393bfe51d5fabb79..efb328d6973cd6bbd9217c34f5bb3f8c71e2cd89 100644
+--- a/src/replace.ts
++++ b/src/replace.ts
+@@ -146,8 +146,9 @@ class Fitter {
+           else if (pass == 2 && first && (wrap = match.findWrapping(first.type)))
+             return {sliceDepth, frontierDepth, parent, wrap}
+           // Don't continue looking further up if the parent node
+-          // would fit here or this is an isolating node.
+-          if (parent && match.matchType(parent.type) || type.spec.isolating) break
++          // would fit here. Stopping at an isolating node too would drop all
++          // but the first of several blocks pasted into a table cell.
++          if (parent && match.matchType(parent.type)) break
+         }
+       }
+     }

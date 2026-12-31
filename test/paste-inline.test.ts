@@ -265,6 +265,17 @@ test('a pasted line joins the text of a table cell', async () => {
   })
 })
 
+test('several blocks pasted into the last table cell all stay', async () => {
+  for (const input of [
+    { text: 'one\n\ntwo\n\nthree' },
+    { text: 'one', html: '<p>one</p><p>two</p><p>three</p>' },
+  ])
+    expect(await pasteAt('| A | B |\n| - | - |\n| x | z‸ |\n', input)).toEqual({
+      text: '| A | B |\n| - | - |\n| x | zone |\n\ntwo\n\nthree\n',
+      typed: '| A | B |\n| - | - |\n| x | zone |\n\ntwo\n\nthreeX\n',
+    })
+})
+
 test('terminal pasted hidden blocks preserve surrounding bytes through the public facade', async () => {
   for (const tail of ['<!-- private é🌻 -->', '> [!NOTE]- Title\n> hidden']) {
     const root = document.createElement('div')
