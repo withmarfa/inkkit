@@ -4,6 +4,7 @@ import type { Fragment, Node, Schema } from '@milkdown/kit/prose/model'
 import { clipboardContent } from './clipboard'
 import { shareableFragment } from './comments'
 import { isSafeLinkTarget } from './link-safety'
+import { splitAlt } from './images'
 import { fileReference } from './linked-syntax'
 import { sourceFrontmatter } from './literals'
 import { diagramImage, renderDiagram, type DiagramStore } from './mermaid'
@@ -103,29 +104,28 @@ export function printableText(text: string): PrintableContent {
   return documentOutput(container)
 }
 
-export function hasAuthoredImagesInLiterals(
+export function literalImageDescriptions(
   content: Fragment,
   parse: (source: string) => unknown,
-): boolean {
-  const hasImage = (value: unknown): boolean => {
-    if (!value || typeof value !== 'object') return false
-    const node = value as { type?: unknown; children?: unknown }
-    if (node.type === 'image') return true
-    if (
-      ['html', 'code', 'inlineCode', 'imageReference'].includes(
+): string[] {
+  const found: string[] = []
+  const collect = (value: unknown): void => {
+    if (!value || typeof value !== 'object') return
+    const node = value as { type?: unknown; alt?: unknown; children?: unknown }
+    if (node.type === 'image') found.push(splitAlt(String(node.alt ?? '')).alt)
+    else if (
+      !['html', 'code', 'inlineCode', 'imageReference'].includes(
         String(node.type),
-      )
+      ) &&
+      Array.isArray(node.children)
     )
-      return false
-    return Array.isArray(node.children) && node.children.some(hasImage)
+      node.children.forEach(collect)
   }
-  let found = false
   shareableFragment(content).descendants((node) => {
-    if (found) return false
     if (node.type.name !== 'literal_markdown') return true
     const source = withoutLeadingBOM(node.textContent)
     const body = source.slice(sourceFrontmatter(source)?.length ?? 0)
-    if (body && hasImage(parse(body))) found = true
+    if (body) collect(parse(body))
     return false
   })
   return found

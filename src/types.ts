@@ -421,7 +421,7 @@ export interface PrintableWarning {
 export interface PrintableOptions {
   /** Used in place of `ImageAdapter.exportImage` for this page only, such as for smaller pictures in a PDF. Images that `FileAdapter.exportImage` exports still come from it. */
   exportImage?: ImageAdapter['exportImage']
-  /** What to do with an image that can't be embedded. `'reject'`, the default, rejects with `image-unavailable`. `'describe'` prints its description, worded by the `imageUnavailable` label, and adds an `image-unavailable` warning. In a block that InkKit keeps as source, such an image prints as that source, with one warning for them all. */
+  /** What to do with an image that can't be embedded. `'reject'`, the default, rejects with `image-unavailable`. `'describe'` prints its description, worded by the `imageUnavailable` label, and adds an `image-unavailable` warning. In a block that InkKit keeps as source, such an image prints as that source, with the same warning. */
   missingImages?: 'reject' | 'describe'
   /** What to do when the document changes before the page is ready. `'reject'`, the default, rejects with `stale-document`. `'continue'` prints the document as it stood at the call, whatever is edited or loaded meanwhile; only `destroy()` stops it. The call itself still rejects during a composition or an image import. */
   onEdit?: 'reject' | 'continue'

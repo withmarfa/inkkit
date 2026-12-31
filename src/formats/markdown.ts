@@ -14,7 +14,7 @@ import {
 } from '../reference-clipboard'
 import { isMermaid } from '../mermaid'
 import { parseWithImages } from '../literals'
-import { hasAuthoredImagesInLiterals, printableMarkdown } from '../print'
+import { literalImageDescriptions, printableMarkdown } from '../print'
 import { InkKitError } from '../types'
 import type { FormatHandler } from './types'
 
@@ -37,14 +37,14 @@ export const markdownFormat: FormatHandler = {
   pendingExport: (ctx, text) => ctx.get(parserCtx)(text),
   literalPaste: (input) => input.markdown ?? input.text,
   async print({ text, doc, signal, output, images, diagrams, missingImages }) {
-    const keepsImages = () =>
-      hasAuthoredImagesInLiterals(doc.content, (source) =>
+    const keptImages = () =>
+      literalImageDescriptions(doc.content, (source) =>
         output.ctx().get(remarkCtx).parse(source),
       )
     const describes = missingImages === 'describe'
-    if (!output.images() && !output.files() && keepsImages()) {
+    if (!output.images() && !output.files() && keptImages().length) {
       if (images || describes) doc = parseWithImages(output.ctx(), text)
-      if (!describes && keepsImages())
+      if (!describes && keptImages().length)
         throw new InkKitError(
           'image-unavailable',
           images
@@ -52,7 +52,7 @@ export const markdownFormat: FormatHandler = {
             : 'No image adapter is configured for the authored images.',
         )
     }
-    const kept = describes && keepsImages()
+    const kept = describes ? keptImages() : []
     const page = await printableMarkdown(
       doc.content,
       output.ctx().get(editorViewCtx).state.schema,
@@ -65,12 +65,16 @@ export const markdownFormat: FormatHandler = {
       editorLabels(output.ctx()),
       missingImages,
     )
-    if (!kept) return page
+    if (!kept.length) return page
     return {
       ...page,
       warnings: [
         ...page.warnings,
-        { code: 'image-unavailable', message: keptImage, description: '' },
+        ...kept.map((description) => ({
+          code: 'image-unavailable' as const,
+          message: keptImage,
+          description,
+        })),
       ],
     }
   },

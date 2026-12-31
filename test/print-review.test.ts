@@ -1015,19 +1015,22 @@ test.each([
   'an image in a block kept as source is never left out in silence: %s',
   (_name, adapter) =>
     run(async (editor) => {
-      editor.loadDocument({ ...input, text: 'X ![A](a.png) [^none]\n' })
+      editor.loadDocument({
+        ...input,
+        text: 'X ![Sea|300](a.png) ![](b.png) `![C](c.png)` [^none]\n',
+      })
       const printed = await editor.printableSnapshot(1, {
         exportImage: async () => portable(),
         missingImages: 'describe',
       })
-      expect(body(printed.html).textContent).toContain('![A](a.png)')
-      expect(printed.warnings).toEqual([
-        {
+      expect(body(printed.html).textContent).toContain('![Sea|300](a.png)')
+      expect(printed.warnings).toEqual(
+        ['Sea', ''].map((description) => ({
           code: 'image-unavailable',
           message: expect.stringContaining('source'),
-          description: '',
-        },
-      ])
+          description,
+        })),
+      )
       if (!adapter)
         await expect(
           editor.printableSnapshot(1, { exportImage: async () => portable() }),
