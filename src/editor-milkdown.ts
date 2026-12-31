@@ -64,6 +64,7 @@ import { codeCopyPlugin, placeholderPlugin } from './decorations'
 import { diagramsAvailable, mermaidPreview, type DiagramStore } from './mermaid'
 import { selectionPlugin } from './selection'
 import { drawnCaretPlugin, drawsOverlays } from './drawn-caret'
+import { gapNavigation } from './gap-navigation'
 import { search } from './search'
 import { wikiLinkView } from './wiki-view'
 import { imageView } from './images'
@@ -208,6 +209,7 @@ export async function createMilkdownEditor(
     .use(visibleClipboard)
     .use(runtime.plugins.suggestions)
     .use(runtime.plugins.keymap)
+    .use(gapNavigation)
     .use(
       createDialect(
         Boolean(options.images || options.files),

@@ -160,6 +160,168 @@ test('arrow keys move past an image, selecting it on the way', async ({
   )
 })
 
+const image = '![Fixture](images/native.png)'
+const grid = '| A |\n| - |\n| 1 |'
+const fence = '```js\nab\n```'
+
+const place = (page: Page) =>
+  page.evaluate(() => {
+    const root = document.querySelector('.inkkit-root .ProseMirror')!
+    if (root.querySelector('.ProseMirror-gapcursor')) return 'gap'
+    const node = root.querySelector('.ProseMirror-selectednode')
+    if (node) return node.nodeName === 'HR' ? 'divider' : 'picture'
+    const { focusNode } = getSelection()!
+    const block = (
+      focusNode instanceof Element ? focusNode : focusNode!.parentElement
+    )!.closest('p, code')!
+    return (
+      [...block.childNodes]
+        .filter((n) => n.nodeType === 3 || n.nodeName === 'SPAN')
+        .at(-1)?.textContent ?? ''
+    )
+  })
+
+const documentStart =
+  process.platform === 'darwin' ? 'Meta+ArrowUp' : 'Control+Home'
+const documentEnd =
+  process.platform === 'darwin' ? 'Meta+ArrowDown' : 'Control+End'
+
+// Every stop from the start of the document to its end; Up takes them in reverse.
+const walks: [name: string, blocks: string[], stops: string[]][] = [
+  [
+    'pictures between text',
+    ['One', image, image, 'Two'],
+    ['One', 'picture', 'picture', 'Two'],
+  ],
+  [
+    'pictures at both ends',
+    [image, 'One', image],
+    ['gap', 'picture', 'One', 'picture', 'gap'],
+  ],
+  [
+    'dividers',
+    ['One', '---', image, '---', 'Two'],
+    ['One', 'divider', 'gap', 'picture', 'divider', 'Two'],
+  ],
+  [
+    'tables',
+    ['One', image, grid, grid, 'Two'],
+    ['One', 'picture', 'A', '1', 'gap', 'A', '1', 'Two'],
+  ],
+  [
+    'a picture that starts a quote',
+    [`> ${image}\n>\n> ${image}`, 'One'],
+    ['gap', 'gap', 'picture', 'picture', 'One'],
+  ],
+  [
+    'a list item',
+    [`- One\n\n  ${image}\n\n  ${image}`, 'Two'],
+    ['One', 'picture', 'picture', 'Two'],
+  ],
+  [
+    'a hidden comment',
+    ['One', image, '%%c%%', image, 'Two'],
+    ['One', 'picture', 'picture', 'Two'],
+  ],
+  ['code after code', ['One', fence, fence], ['One', 'ab', 'ab']],
+  [
+    'code',
+    ['One', image, fence, image, 'Two'],
+    ['One', 'picture', 'ab', 'picture', 'Two'],
+  ],
+]
+
+test('Up and Down go from picture to picture, and stop at a gap nothing else reaches', async ({
+  page,
+}) => {
+  await open(page, standalone)
+  for (const [name, blocks, stops] of walks) {
+    const source = `${blocks.join('\n\n')}\n`
+    await page.evaluate(
+      (text) => window.inkkitPlayground.replaceDocument(text, 'md'),
+      source,
+    )
+    await operation(page, 'focus')
+    const walk = async (key: string, expected: string[]) => {
+      for (const [index, stop] of expected.entries()) {
+        if (index) await page.keyboard.press(key)
+        await expect
+          .poll(() => place(page), { message: `${name}: ${key} ${index}` })
+          .toBe(stop)
+      }
+    }
+    await page.keyboard.press(documentStart)
+    await walk('ArrowDown', stops)
+    await page.keyboard.press(documentEnd)
+    // From the start of the line, where WebKit takes Up into a code block's controls.
+    if (stops.at(-1) !== 'gap') await page.keyboard.press('Home')
+    await walk('ArrowUp', [...stops].reverse())
+    expect(await text(page), name).toBe(source)
+  }
+})
+
+test('Left and Right go from picture to picture', async ({ page }) => {
+  const source = `One\n\n${image}\n\n${image}\n\nTwo\n`
+  await open(page, source)
+  await caretIn(page, 'One', 'end')
+  for (const [key, stops] of [
+    ['ArrowRight', ['picture', 'picture', 'Two']],
+    ['ArrowLeft', ['picture', 'picture', 'One']],
+  ] as const)
+    for (const stop of stops) {
+      await page.keyboard.press(key)
+      await expect.poll(() => place(page)).toBe(stop)
+    }
+  expect(await text(page)).toBe(source)
+})
+
+test('an arrow key at the first or last gap stays there', async ({ page }) => {
+  for (const block of [image, grid, '***']) {
+    await open(page, `${standalone}`)
+    const source = `${block}\n\nMid\n\n${block}\n`
+    await page.evaluate(
+      (text) => window.inkkitPlayground.replaceDocument(text, 'md'),
+      source,
+    )
+    await operation(page, 'focus')
+    for (const [edge, keys, saved] of [
+      [documentEnd, ['ArrowDown', 'ArrowRight'], `${source}\nX\n`],
+      [documentStart, ['ArrowUp', 'ArrowLeft'], `X\n\n${source}`],
+    ] as const) {
+      await page.keyboard.press(edge)
+      for (const key of [keys[0], ...keys, ...keys]) {
+        await page.keyboard.press(key)
+        await expect.poll(() => place(page), { message: block }).toBe('gap')
+      }
+      await page.keyboard.type('X')
+      expect(await text(page)).toBe(saved)
+      await operation(page, 'undo')
+      expect(await text(page)).toBe(source)
+    }
+  }
+})
+
+test('typing at each stop beside pictures starts a paragraph there', async ({
+  page,
+}) => {
+  const source = `${image}\n\n${image}\n`
+  await open(page, source)
+  await operation(page, 'focus')
+  for (const [downs, saved] of [
+    `X\n\n${image}\n\n${image}\n`,
+    `${image}\n\nX\n\n${image}\n`,
+    `${image}\n\n${image}\n\nX\n`,
+    `${image}\n\n${image}\n\nX\n`,
+  ].entries()) {
+    await page.keyboard.press(documentStart)
+    for (let i = 0; i < downs; i++) await page.keyboard.press('ArrowDown')
+    await page.keyboard.type('X')
+    expect(await text(page)).toBe(saved)
+    await operation(page, 'undo')
+    expect(await text(page)).toBe(source)
+  }
+})
+
 test('Backspace and Delete next to an image select it first and never join text to it', async ({
   page,
 }) => {

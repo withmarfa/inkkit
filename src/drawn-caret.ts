@@ -1,6 +1,7 @@
 import { Plugin, PluginKey, TextSelection } from '@milkdown/kit/prose/state'
 import type { EditorView } from '@milkdown/kit/prose/view'
 import { $prose } from '@milkdown/kit/utils'
+import { caretRect, type Rect, type Side } from './caret-geometry'
 
 /* WebKit draws the native caret a full line tall under a loose line height (https://bugs.webkit.org/show_bug.cgi?id=287429), so this keeps it transparent for accessibility and input methods and draws a text-height bar. */
 
@@ -8,19 +9,11 @@ const drawnClass = 'inkkit-drawn-caret'
 const barClass = 'inkkit-caret'
 const hostClass = 'inkkit-overlay-host'
 
-type Side = -1 | 1
-
 type Intent =
   | { kind: 'line-end' }
   | { kind: 'line-start' }
   | { kind: 'point'; y: number }
   | { kind: 'vertical'; y: number; down: boolean }
-
-interface Rect {
-  left: number
-  top: number
-  bottom: number
-}
 
 const lineEndKeys = new Set(['End'])
 const lineStartKeys = new Set(['Home'])
@@ -43,8 +36,6 @@ function keyIntent(event: KeyboardEvent, caretY: number | null): Intent | null {
     return { kind: 'vertical', y: caretY, down: key === 'ArrowDown' }
   return null
 }
-
-const isText = (node: { isText: boolean } | null | undefined) => !!node?.isText
 
 class DrawnCaret {
   private readonly bar: HTMLElement
@@ -70,6 +61,8 @@ class DrawnCaret {
     this.doc.addEventListener('selectionchange', this.schedule)
     // Capture, so scrolling a table or code block moves the bar with its text.
     this.doc.addEventListener('scroll', this.schedule, true)
+    // `load` doesn't bubble, and an image that only pushes the caret along its line resizes nothing else.
+    view.dom.addEventListener('load', this.schedule, true)
     void this.doc.fonts?.ready.then(this.schedule)
     this.update()
   }
@@ -138,34 +131,21 @@ class DrawnCaret {
       !selection.$head.parent.inlineContent
     )
       return null
-    const $head = selection.$head
-    const before = isText($head.nodeBefore)
-    const after = isText($head.nodeAfter)
-    if (!before && !after) return null
-    let rect: Rect
+    const { $head } = selection
+    let rect: Rect | null
     try {
-      rect = this.coords($head.pos, before, after)
+      rect = caretRect(view, $head, (end, start) => this.side(end, start))
     } catch {
       return null
     }
     if (
+      !rect ||
       !Number.isFinite(rect.top) ||
       !Number.isFinite(rect.left) ||
       !(rect.bottom > rect.top)
     )
       return null
     return this.visible($head.pos, rect) ? rect : null
-  }
-
-  private coords(pos: number, before: boolean, after: boolean): Rect {
-    const { view } = this
-    if (!before) return view.coordsAtPos(pos, 1)
-    if (!after) return view.coordsAtPos(pos, -1)
-    const end = view.coordsAtPos(pos, -1)
-    const start = view.coordsAtPos(pos, 1)
-    if (Math.abs(end.top - start.top) < (start.bottom - start.top) / 2)
-      return start
-    return this.side(end, start) === -1 ? end : start
   }
 
   private side(end: Rect, start: Rect): Side {
@@ -220,6 +200,7 @@ class DrawnCaret {
     this.resize?.disconnect()
     this.doc.removeEventListener('selectionchange', this.schedule)
     this.doc.removeEventListener('scroll', this.schedule, true)
+    this.view.dom.removeEventListener('load', this.schedule, true)
     this.view.dom.classList.remove(drawnClass)
     this.bar.parentElement?.classList.remove(hostClass)
     this.bar.remove()

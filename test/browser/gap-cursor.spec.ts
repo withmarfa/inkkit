@@ -77,7 +77,7 @@ for (const { name, source, reach } of cases) {
     })
     expect(caret).toMatchObject({
       colour: 'rgb(0, 105, 209)',
-      animation: 'inkkit-gapcursor-blink',
+      animation: 'inkkit-caret-blink-a',
       border: '0px',
     })
     expect(caret.width).toBeGreaterThanOrEqual(1.5)
@@ -177,5 +177,108 @@ for (const { name, source, reach } of cases) {
     await expect
       .poll(async () => (await observe(page)).snapshot!.text)
       .toBe(`${source.replace(/\n+$/, '')}\n\nX\n`)
+  })
+}
+
+const picture = '![Example](asset:example)'
+const table = '| A | B |\n| - | - |\n| 1 | 2 |'
+
+async function unbroken(page: Page) {
+  const clip = await page.locator('.ProseMirror-gapcursor').evaluate((node) => {
+    const { x, y } = node.getBoundingClientRect()
+    const { height } = getComputedStyle(node, '::after')
+    return { x, y: y + 2, width: 2, height: parseFloat(height) - 4 }
+  })
+  const png = (await page.screenshot({ clip })).toString('base64')
+  return page.evaluate(async (png) => {
+    const bitmap = await createImageBitmap(
+      await (await fetch(`data:image/png;base64,${png}`)).blob(),
+    )
+    const canvas = new OffscreenCanvas(bitmap.width, bitmap.height)
+    const context = canvas.getContext('2d')!
+    context.drawImage(bitmap, 0, 0)
+    const { data } = context.getImageData(0, 0, bitmap.width, bitmap.height)
+    for (let i = 0; i < data.length; i += 4)
+      if (data[i]! > 60 || data[i + 2]! < 180) return false
+    return true
+  }, png)
+}
+
+for (const query of ['', '&drawnSelection=false']) {
+  test(`a gap cursor stands clear of the block after it${query && ' without the drawn caret'}`, async ({
+    page,
+    openFixture,
+  }) => {
+    await openFixture('everyday', query)
+    await page.setViewportSize({ width: 1280, height: 1400 })
+    await page.addStyleTag({
+      content: '.ProseMirror-gapcursor::after { animation: none !important }',
+    })
+    const cursor = page.locator('.ProseMirror-gapcursor')
+    let clicks = 0
+    // Each click lands somewhere new, so the engine doesn't count a double click.
+    const besidePicture = async () => {
+      const box = (await page
+        .locator('.inkkit-image-block > .inkkit-image')
+        .first()
+        .boundingBox())!
+      await page.mouse.click(
+        box.x + box.width + 40 * ++clicks,
+        box.y + box.height / 2,
+      )
+    }
+    for (const [name, next] of [
+      ['picture', picture],
+      ['divider', '---'],
+      ['table', table],
+      ['callout', '> [!note]\n> Body'],
+      ['quoted picture', `> ${picture}`],
+    ] as const) {
+      const source = `Intro\n\n${picture}\n\n${next}\n\nEnd\n`
+      await page.evaluate(
+        (text) => window.inkkitPlayground.replaceDocument(text, 'md'),
+        source,
+      )
+      await besidePicture()
+      await expect(cursor, name).toHaveCount(1)
+      if (name === 'table')
+        await page.locator('.ProseMirror th').first().hover()
+      const place = await cursor.evaluate((node) => {
+        const after = getComputedStyle(node, '::after')
+        const grip = document.querySelector(
+          '.inkkit-table-grip[data-inkkit-axis="row"]',
+        )
+        return {
+          left: node.getBoundingClientRect().left,
+          width: parseFloat(after.width),
+          blink: after.animationDuration,
+          editor: node.closest('.ProseMirror')!.getBoundingClientRect().left,
+          next: Math.min(
+            node.nextElementSibling!.getBoundingClientRect().left,
+            grip?.getBoundingClientRect().left ?? Infinity,
+          ),
+        }
+      })
+      expect(place.width, name).toBe(2)
+      expect(place.left + 2, name).toBeLessThan(place.next)
+      expect(place.left, name).toBeGreaterThan(place.editor)
+      await expect.poll(() => unbroken(page), { message: name }).toBe(true)
+      expect((await observe(page)).snapshot!.text, name).toBe(source)
+    }
+
+    await page.addStyleTag({
+      content: '.inkkit-root { --inkkit-column-inset: 0px }',
+    })
+    await page.evaluate(
+      (text) => window.inkkitPlayground.replaceDocument(text, 'md'),
+      `Intro\n\n${picture}\n\n${picture}\n`,
+    )
+    await besidePicture()
+    const [left, editor] = await cursor.evaluate((node) => [
+      node.getBoundingClientRect().left,
+      node.closest('.ProseMirror')!.getBoundingClientRect().left,
+    ])
+    expect(left).toBe(editor)
+    await expect.poll(() => unbroken(page)).toBe(true)
   })
 }

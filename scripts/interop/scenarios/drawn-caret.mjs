@@ -58,6 +58,39 @@ export const scenarios = {
       ],
     },
   },
+  'native-drawn-caret-empty-line': {
+    fixture: {
+      source: 'Before.\n\nAfter.\n',
+      operations: [
+        {
+          op: 'selectTextRange',
+          text: 'After.',
+          offset: 6,
+          length: 0,
+          options: { focus: true },
+        },
+        { op: 'caretGeometry', style: loose, name: 'beside' },
+        assert('beside', 'width', 2),
+        key(36, '\r'),
+        { op: 'caretGeometry', name: 'empty' },
+        assert('empty', 'drawn', true),
+        assert('empty', 'caretColor', 'rgba(0, 0, 0, 0)'),
+        assert('empty', 'shown', true),
+        assert('empty', 'width', 2),
+        assert('empty', 'onEmptyLine', true),
+        key(14, 'e'),
+        { op: 'caretGeometry', name: 'typed' },
+        assert('typed', 'drawn', true),
+        assert('typed', 'onText', true),
+        {
+          op: 'assert',
+          path: 'snapshot.text',
+          equals: 'Before.\n\nAfter.\n\ne\n',
+        },
+        { op: 'assert', path: 'error', equals: null },
+      ],
+    },
+  },
   'native-drawn-caret-selection-bars': {
     fixture: {
       source: `${paragraph}\n\nAfter.\n`,
