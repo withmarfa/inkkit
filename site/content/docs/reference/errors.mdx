@@ -59,7 +59,7 @@ function save(): string | undefined {
 | `invalid-range` | A text range is outside the text, splits a character, or crosses something it can't, such as a block boundary. | Use a range inside one block, or source mode. |
 | `hidden-text` | The edit would change text a fold hides or that isn't painted yet. The section is now open. | Retry after the next paint. If the edit inserted text, `error.refused` holds it: `text`, plus `markdown` for a paste that came with Markdown. Hand it back to the person or apply it again after the paint. |
 | `preservation` | The edit, load, conversion or snapshot can't be saved as shown. | Don't retry. After a failed snapshot, don't save. See [Refused edits](/reference/markdown#refused-edits). |
-| `image-unavailable` | An image couldn't be imported or exported through the `images` adapter, or a print needs one and there is none. A cut removes nothing. | Fix or add the adapter, then retry. |
+| `image-unavailable` | An image couldn't be imported or exported through the `images` adapter, or a print needs one and there is none. A cut removes nothing. | Fix or add the adapter, then retry. To print anyway, pass [`missingImages: 'describe'`](/docs/clipboard#print). |
 | `image-unsupported` | A paste or drop held an image and there is no `images` adapter. | Tell the person, or add an adapter. |
 | `diagram-unavailable` | A Mermaid diagram couldn't be previewed, printed, copied or turned into an image. Its source is kept, and a cut removes nothing. | Under a Content Security Policy, allow `blob:` images. Otherwise, nothing. |
 | `file-unavailable` | A file or wiki link couldn't be resolved, shown or opened. | Fix the adapter's answer. |

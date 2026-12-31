@@ -106,15 +106,23 @@ To make every paste plain, set `textInput: { paste: 'plainText' }`.
 
 ## Print
 
-`printableSnapshot` returns a standalone page with its styles and images embedded, ready for your print or PDF dialog:
+`printableSnapshot` returns a standalone page with its styles and images embedded, for your print or PDF dialog:
 
 ```ts
 const { html, warnings } = await editor.printableSnapshot(generation)
 ```
 
-The page holds the whole document without comments. An attachment it can only describe, or a diagram it prints as code, adds a warning. Rather than print without a picture, it rejects with `image-unavailable` for a missing image and `diagram-unavailable` for a diagram that renders but can't be drawn as an image.
+It leaves out comments. An attachment it can only describe, or a diagram it prints as code, adds a warning. It rejects with `image-unavailable` for a missing image, `diagram-unavailable` for a diagram that renders but can't be drawn as an image, and `stale-document` after an edit. To print despite missing images or edits, pass [`PrintableOptions`](/reference/types):
 
-If your editor element has a fixed height and its own scrolling, reset it for print:
+```ts
+const { html, warnings } = await editor.printableSnapshot(generation, {
+  exportImage: readSmallImage, // Replaces the adapter's for this page only.
+  missingImages: 'describe', // Prints a description, and warns with it.
+  onEdit: 'continue', // Prints the document as it stood at the call.
+})
+```
+
+If your editor element has a fixed height and scrolls, reset it for print:
 
 ```css
 @media print {

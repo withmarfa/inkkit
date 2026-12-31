@@ -397,6 +397,118 @@ test('two editors own separate diagram geometry and survive independent destruct
   await destroyDiagramEditors(page)
 })
 
+test('a print that continues keeps the pictures, diagrams and colors of its call through a load @diagrams', async ({
+  page,
+  openFixture,
+}) => {
+  await openFixture('everyday')
+  const result = await page.evaluate(
+    async ({ coreModule, text }) => {
+      const { InkKitEditor } = (await import(
+        coreModule
+      )) as typeof import('../../src/core')
+      const canvas = document.createElement('canvas')
+      canvas.width = 8
+      canvas.height = 4
+      const bytes = Uint8Array.from(
+        atob(canvas.toDataURL('image/png').split(',')[1]!),
+        (character) => character.charCodeAt(0),
+      )
+      const root = document.createElement('div')
+      document.body.append(root)
+      const editor = await InkKitEditor.mount(
+        root,
+        { changed() {} },
+        {
+          images: {
+            presentation: () => undefined,
+            importImage: async () => ({ reference: 'unused' }),
+            exportImage: async () => {
+              throw new Error('Only the print has pictures')
+            },
+          },
+        },
+      )
+      editor.loadDocument({
+        documentId: 'printed',
+        generation: 1,
+        format: 'md',
+        text,
+      })
+      let release = () => {}
+      let started = () => {}
+      let gate = Promise.resolve()
+      const exportImage = async (reference: string) => {
+        started()
+        await gate
+        return {
+          bytes: reference === 'broken.png' ? bytes.slice(0, 40) : bytes,
+          mimeType: 'image/png',
+        }
+      }
+      const options = {
+        exportImage,
+        missingImages: 'describe',
+        onEdit: 'continue',
+      } as const
+      const calm = await editor.printableSnapshot(1, options)
+      gate = new Promise((resolve) => {
+        release = resolve
+      })
+      const reached = new Promise<void>((resolve) => {
+        started = resolve
+      })
+      const printing = editor.printableSnapshot(1, options)
+      await reached
+      root.style.setProperty('--inkkit-diagram-series-1', '#ff0000')
+      editor.loadDocument({
+        documentId: 'other',
+        generation: 2,
+        format: 'md',
+        text: 'Other',
+      })
+      release()
+      const printed = await printing
+      const recolored = (() => {
+        editor.loadDocument({
+          documentId: 'printed',
+          generation: 3,
+          format: 'md',
+          text,
+        })
+        return editor.printableSnapshot(3, options)
+      })()
+      const changedColors = (await recolored).html !== calm.html
+      const page = new DOMParser().parseFromString(printed.html, 'text/html')
+      await editor.destroy()
+      root.remove()
+      return {
+        same: printed.html === calm.html,
+        changedColors,
+        generation: printed.generation,
+        images: printed.assets.length,
+        warnings: printed.warnings.map(({ code, description }) => ({
+          code,
+          description,
+        })),
+        cell: page.querySelector('td')!.textContent,
+      }
+    },
+    {
+      coreModule,
+      text: `![Whole](whole.png)\n\n| Picture |\n| - |\n| ![Broken](broken.png) |\n\n${fence('pie title Colors\n"First" : 1\n"Second" : 1')}`,
+    },
+  )
+  expect(result).toEqual({
+    same: true,
+    changedColors: true,
+    generation: 1,
+    images: 2,
+    warnings: [{ code: 'image-unavailable', description: 'Broken' }],
+    cell: '[Broken: image unavailable]',
+  })
+})
+
 test('typing before settled duplicate diagrams preserves their SVG nodes @diagrams', async ({
   page,
   openFixture,
