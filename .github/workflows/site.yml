@@ -46,10 +46,11 @@ jobs:
         env:
           BUILD_COMMIT: ${{ github.sha }}
           POSTHOG_PROJECT_KEY_SITES: ${{ vars.POSTHOG_PROJECT_KEY_SITES }}
-      - run: pnpm --filter inkkit-site exec wrangler deploy
+      - run: pnpm --filter inkkit-site exec cf deploy --prebuilt --mode production
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CF_SEND_TELEMETRY: 'false'
       # A deploy that returns zero is not proof that readers get it.
       - name: Check the live site serves this commit
         run: |
