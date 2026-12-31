@@ -816,7 +816,7 @@ test('print draws each task as a box in the marker column and keeps its state as
     expect(printed.styles).toContain('.inkkit-print-task { list-style: none; }')
   }))
 
-test('print keeps blank lines, except in table cells and a wholly empty document', () =>
+test('print keeps blank lines and empty table cells, except in a wholly empty document', () =>
   run(async (editor) => {
     const blank = async (text: string, generation: number) => {
       editor.loadDocument({ ...input, generation, text })
@@ -830,7 +830,7 @@ test('print keeps blank lines, except in table cells and a wholly empty document
         'a\n\n<br />\n\n> b\n>\n> <br />\n\n> [!NOTE]\n> c\n>\n> <br />\n\n- \n- d\n\n| e |\n| - |\n|   |\n',
         1,
       ),
-    ).toEqual(['MAIN', 'BLOCKQUOTE', 'DIV', 'LI'])
+    ).toEqual(['MAIN', 'BLOCKQUOTE', 'DIV', 'LI', 'TD'])
     expect(await blank('<br />\n', 2)).toEqual([])
   }))
 

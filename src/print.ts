@@ -26,6 +26,7 @@ type PrintableContent = Pick<
   'html' | 'styles' | 'assets' | 'warnings'
 >
 
+// Without the 2px at the sides in print, WebKit's page cuts the right border off a table or a code block.
 const styles = `
 :root { color-scheme: light; font: 11pt/1.5 -apple-system, BlinkMacSystemFont, system-ui, Arial, sans-serif; }
 html, body { margin: 0; padding: 0; height: auto; overflow: visible; background: white; color: #222; }
@@ -62,7 +63,7 @@ figure, img { break-inside: avoid; }
 hr { border: 0; border-top: 1px solid #aaa; }
 @page { margin: 18mm; }
 @media print {
-  .inkkit-print-document { padding: 0; }
+  .inkkit-print-document { padding: 0 2px; }
   img { max-height: 90vh; object-fit: contain; }
 }
 `.trim()
@@ -351,8 +352,7 @@ export async function printableMarkdown(
   container.innerHTML = clipboardContent(content, schema).html
   if (container.innerHTML !== '<p></p>')
     for (const paragraph of container.querySelectorAll('p:empty'))
-      if (!paragraph.closest('th, td'))
-        paragraph.append(document.createElement('br'))
+      paragraph.append(document.createElement('br'))
   const references: Node[] = []
   const tasks: (boolean | null)[] = []
   content.descendants((node) => {
