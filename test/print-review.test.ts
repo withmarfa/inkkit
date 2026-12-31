@@ -8,6 +8,7 @@ import {
   InkKitEditor,
   type ClipboardOutput,
   type EditorEvents,
+  type EditorOptions,
   type ImageAdapter,
   type PortableImage,
   type FileAdapter,
@@ -135,13 +136,14 @@ async function run(
   adapter?: ImageAdapter,
   files?: FileAdapter,
   events?: Partial<EditorEvents>,
+  rendering?: EditorOptions['rendering'],
 ) {
   const root = document.createElement('div')
   document.body.append(root)
   const editor = await InkKitEditor.mount(
     root,
     { changed() {}, copy() {}, openLink() {}, ...events },
-    { images: adapter, files },
+    { images: adapter, files, rendering },
   )
   const ctx = ctxOf(editor)
   try {
@@ -1032,8 +1034,10 @@ const changes: Change[] = [
   ],
   [
     'an import',
-    (editor) =>
-      void editor.paste({ text: '', images: [portable()] }).catch(() => {}),
+    (editor) => {
+      editor.paste({ text: '', images: [portable()] }).catch(() => {})
+      expect(editor.commandState().pending).toBe(true)
+    },
   ],
   [
     'a reload',
@@ -1072,10 +1076,11 @@ for (const awaited of ['image', 'diagram'] as const) {
     })
     await run(
       async (editor, root) => {
-        editor.loadDocument({ ...input, text: 'Start\n' })
-        editor.replaceSource(
-          'First ![Asset](images/a.png)\n\n~~~mermaid\nflowchart LR\nA --> B\n~~~\n\n- [x] Last ![Asset](images/b.png)\n\n~~~mermaid\nflowchart LR\nB --> C\n~~~\n',
-        )
+        editor.loadDocument({
+          ...input,
+          text: 'First ![Asset](images/a.png)\n\n~~~mermaid\nflowchart LR\nA --> B\n~~~\n\n- [x] Last ![Asset](images/b.png)\n\n~~~mermaid\nflowchart LR\nB --> C\n~~~\n\nEnd\n',
+        })
+        editor.insertText('Edited ', 1)
         await use(editor, root, () => {
           let release!: () => void
           gate = new Promise((resolve) => {
@@ -1093,26 +1098,32 @@ for (const awaited of ['image', 'diagram'] as const) {
           return portable()
         },
       },
+      undefined,
+      undefined,
+      // A preview would draw the diagrams before the print asks for them.
+      { diagramPreview: false },
     )
   }
 
   for (const [name, change] of changes)
     test(`onEdit continue prints the document of the call after ${name} while ${awaited === 'image' ? 'an image' : 'a diagram'} is awaited`, () =>
       held(async (editor, root, hold) => {
-        const expected = await editor.printableSnapshot()
         const { reached, release } = hold()
         const printing = editor.printableSnapshot(1, { onEdit: 'continue' })
         await vi.waitFor(() => expect(reached()).toBe(true))
         await change(editor, root)
         release()
-        expect(await printing).toEqual(expected)
-        expect(expected).toMatchObject({
+        const printed = await printing
+        await held(async (calm) =>
+          expect(printed).toEqual(await calm.printableSnapshot()),
+        )
+        expect(printed).toMatchObject({
           documentId: 'print-review',
           generation: 1,
           revision: 1,
           warnings: [],
         })
-        expect(expected.assets).toHaveLength(4)
+        expect(printed.assets).toHaveLength(4)
       }))
 
   test(`destroy stops a print that continues while ${awaited === 'image' ? 'an image' : 'a diagram'} is awaited`, () =>
