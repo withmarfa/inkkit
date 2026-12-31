@@ -27,6 +27,7 @@ import { literalCommentSpans } from './comments'
 import { sourcePoints, type SourcePoint } from './source-points'
 import { editorLinkSchemes, isSafeLinkTarget } from './link-safety'
 import { showsWikiTarget } from './linked-syntax'
+import { modifierKeys } from './modifier'
 
 interface Callout extends Parent {
   type: 'inkkitCallout'
@@ -80,12 +81,10 @@ export function revealCalloutAncestors(
     }
     element = element.parentElement
   }
-  // WebKit 27 drops text typed at a selection that was set while its text was hidden, until the selection is set anew.
-  const selection = opened && view.hasFocus() && document.getSelection()
-  if (!selection || !selection.anchorNode || !selection.focusNode) return
-  const { anchorNode, anchorOffset, focusNode, focusOffset } = selection
-  selection.removeAllRanges()
-  selection.setBaseAndExtent(anchorNode, anchorOffset, focusNode, focusOffset)
+  // WebKit 27 drops text typed at a selection that was set while its text was hidden, and Chromium 160 sets none in a note with no other text, until the selection is set anew.
+  if (!opened || !view.editable || !view.hasFocus()) return
+  document.getSelection()?.removeAllRanges()
+  view.focus()
 }
 
 function plainHeader(
@@ -672,6 +671,19 @@ const calloutView = $prose(
     new Plugin({
       key: new PluginKey('inkkitCalloutView'),
       props: {
+        handleDOMEvents: {
+          keydown(view, event) {
+            const { head } = view.state.selection
+            if (
+              view.editable &&
+              !view.composing &&
+              !modifierKeys.has(event.key) &&
+              inFoldedCallout(view, head)
+            )
+              revealCalloutAncestors(view, head)
+            return false
+          },
+        },
         nodeViews: {
           inkkit_callout(node, view) {
             const dom = document.createElement('blockquote')

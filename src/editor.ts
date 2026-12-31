@@ -178,6 +178,7 @@ import {
 import type { TextProjection } from './text-ranges'
 import { hostEditKey } from './text-input'
 import { canMoveBlock, carriedBlocks, moveBlockTransaction } from './block-move'
+import { revealCalloutAncestors } from './callouts'
 import { isWrittenEdit, setCommentVisibility } from './comments'
 import type { DisplayState } from './display'
 import {
@@ -1959,6 +1960,9 @@ export class InkKitEditor<F extends DocumentFormat = TextDocumentFormat> {
       this.geometry.revealFormattedSelection(range, projection)
       return
     }
+    // A gap at the edge of a callout has no text of its own for the range to name.
+    const view = this.editor.ctx.get(editorViewCtx)
+    revealCalloutAncestors(view, view.state.selection.head)
     this.unrecorded(() => this.revealTextRange(range))
   }
 
