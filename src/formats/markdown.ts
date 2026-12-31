@@ -13,6 +13,7 @@ import {
   withReferenceMetadata,
 } from '../reference-clipboard'
 import { isMermaid } from '../mermaid'
+import { parseWithImages } from '../literals'
 import { hasAuthoredImagesInLiterals, printableMarkdown } from '../print'
 import { InkKitError } from '../types'
 import type { FormatHandler } from './types'
@@ -32,28 +33,32 @@ export const markdownFormat: FormatHandler = {
   parse: (ctx, text) => Preservation.read(ctx, text),
   pendingExport: (ctx, text) => ctx.get(parserCtx)(text),
   literalPaste: (input) => input.markdown ?? input.text,
-  async print({ doc, signal, output }) {
+  async print({ text, doc, signal, output, images, diagrams, missingImages }) {
     if (
       !output.images() &&
       !output.files() &&
       hasAuthoredImagesInLiterals(doc.content, (source) =>
         output.ctx().get(remarkCtx).parse(source),
       )
-    )
-      throw new InkKitError(
-        'image-unavailable',
-        'No image adapter is configured for the authored images.',
-      )
+    ) {
+      if (!images && missingImages !== 'describe')
+        throw new InkKitError(
+          'image-unavailable',
+          'No image adapter is configured for the authored images.',
+        )
+      doc = parseWithImages(output.ctx(), text)
+    }
     return printableMarkdown(
       doc.content,
       output.ctx().get(editorViewCtx).state.schema,
-      output.images(),
+      images,
       output.context(),
       output.files(),
       signal,
-      output.diagrams(),
+      diagrams,
       output.root(),
       editorLabels(output.ctx()),
+      missingImages,
     )
   },
   async clipboard({ snapshot, all, version, output, run, assertCurrent }) {

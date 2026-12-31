@@ -71,6 +71,7 @@ export type {
   ClipboardDiagram,
   PortableMarkdown,
   PrintableDocument,
+  PrintableOptions,
   PrintableWarning,
   TextRange,
   FindState,

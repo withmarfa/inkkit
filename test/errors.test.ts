@@ -287,6 +287,11 @@ test('async methods reject bad arguments instead of throwing', () =>
         ),
       () => editor.clipboardSnapshot(bad('all')),
       () => editor.printableSnapshot(bad('1')),
+      () => editor.printableSnapshot(1, bad('describe')),
+      () => editor.printableSnapshot(1, bad({ onedit: 'continue' })),
+      () => editor.printableSnapshot(1, bad({ onEdit: true })),
+      () => editor.printableSnapshot(1, bad({ missingImages: 'skip' })),
+      () => editor.printableSnapshot(1, bad({ exportImage: {} })),
     ]) {
       let pending!: Promise<unknown>
       expect(() => (pending = call() as Promise<unknown>)).not.toThrow()

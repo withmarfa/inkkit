@@ -18,6 +18,7 @@ import type {
   FormatPromise,
   ImageAdapter,
   PrintableDocument,
+  PrintableOptions,
 } from '../types'
 
 export interface SavedText extends DocumentVersion {
@@ -83,6 +84,9 @@ export interface PrintRequest {
   readonly doc: ProseNode
   readonly signal: AbortSignal
   readonly output: FormatOutput
+  readonly images: Pick<ImageAdapter, 'exportImage'> | undefined
+  readonly diagrams: DiagramStore
+  readonly missingImages: PrintableOptions['missingImages']
 }
 
 export interface ClipboardRequest {

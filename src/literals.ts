@@ -1,5 +1,7 @@
 import { withoutLeadingBOM } from './bom'
-import { $node, $remark } from '@milkdown/kit/utils'
+import { parserCtx } from '@milkdown/kit/core'
+import type { Ctx } from '@milkdown/kit/ctx'
+import { $ctx, $node, $remark } from '@milkdown/kit/utils'
 import type { Node as ProseNode } from '@milkdown/kit/prose/model'
 import { editorLabels } from './labels'
 import { linkedSpans } from './linked-syntax'
@@ -222,10 +224,26 @@ function point(source: string, offset: number) {
   }
 }
 
-export function createLiteralPreservation(images: boolean) {
+export const readsImagesCtx = $ctx<boolean, 'inkkitReadsImages'>(
+  false,
+  'inkkitReadsImages',
+)
+
+/** Reads images as images in an editor without adapters, whose own document keeps them as source. */
+export function parseWithImages(ctx: Ctx, text: string): ProseNode {
+  ctx.set(readsImagesCtx.key, true)
+  try {
+    return ctx.get(parserCtx)(text)
+  } finally {
+    ctx.set(readsImagesCtx.key, false)
+  }
+}
+
+export function createLiteralPreservation(adapters: boolean) {
   return $remark(
     'preserveLiterals',
-    () => () => (tree: Root, file: { value: unknown }) => {
+    (ctx) => () => (tree: Root, file: { value: unknown }) => {
+      const images = adapters || ctx.get(readsImagesCtx.key)
       restoreInlineBreaks(tree)
       // Micromark's positions exclude an initial byte-order mark.
       const source = withoutLeadingBOM(String(file.value))

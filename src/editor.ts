@@ -28,6 +28,7 @@ import {
   textInputPreferences,
   type DisplayPreferences,
   displayPreferences,
+  printableOptions,
   type EditorOptions,
   editorOptions,
   type CommandState,
@@ -160,6 +161,7 @@ import {
   type ClipboardScope,
   type PortableMarkdown,
   type PrintableDocument,
+  type PrintableOptions,
   type TextRange,
   type ReadableTextSnapshot,
   type FindSession,
@@ -330,6 +332,7 @@ export class InkKitEditor<F extends DocumentFormat = TextDocumentFormat> {
     files: () => this.options.files,
     linkSchemes: () => this.linkSchemes,
     context: () => this.context(),
+    assertAlive: () => this.assertAlive(),
     assertCaptured: (captured, aborted) =>
       this.assertCaptured(captured, aborted),
     remember: (output, markdown, content, privateSource) =>
@@ -1245,14 +1248,17 @@ export class InkKitEditor<F extends DocumentFormat = TextDocumentFormat> {
     }
   }
 
-  /** The whole document as standalone HTML for printing. Rejects rather than return partial
-   *  output. */
+  /** The whole document as standalone HTML for printing. Unless `options` says otherwise, it rejects
+   *  with `image-unavailable` for an image it can't embed, and with `stale-document` if the document changes first. */
   async printableSnapshot(
     expectedGeneration?: number,
+    options?: PrintableOptions,
   ): Promise<PrintableDocument> {
+    this.assertAlive()
+    const choices = printableOptions(options)
     const snapshot = this.savedText(expectedGeneration)
     const captured = this.session.capture()
-    return this.output.printable(snapshot, captured)
+    return this.output.printable(snapshot, captured, choices)
   }
 
   /** Prepares the document or the selection for the native clipboard. Rejects with `stale-document`
@@ -1438,7 +1444,7 @@ export class InkKitEditor<F extends DocumentFormat = TextDocumentFormat> {
     this.ready = false
     attempt(() => this.session.close())
     attempt(() => this.history.reset())
-    attempt(() => this.output.cancel())
+    attempt(() => this.output.destroy())
     attempt(() => this.mediaPolicy())
     attempt(() => this.pasteController.destroy())
     attempt(() => this.activation.destroy())

@@ -406,8 +406,23 @@ export interface ClipboardDiagram {
 }
 /** Output that degraded, such as a diagram printed as code or a file printed as a description. */
 export interface PrintableWarning {
-  code: 'diagram-unavailable' | 'attachment-fallback' | 'attachment-unavailable'
+  code:
+    | 'diagram-unavailable'
+    | 'attachment-fallback'
+    | 'attachment-unavailable'
+    | 'image-unavailable'
   message: string
+  /** The description of the image, only with `image-unavailable`. Empty when the image has none. */
+  description?: string
+}
+/** Choices for one `printableSnapshot` call. */
+export interface PrintableOptions {
+  /** Used in place of `ImageAdapter.exportImage` for this page only, such as for smaller pictures in a PDF. Images that `FileAdapter.exportImage` exports still come from it. */
+  exportImage?: ImageAdapter['exportImage']
+  /** What to do with an image that can't be embedded. `'reject'`, the default, rejects with `image-unavailable`. `'describe'` prints its description, worded by the `imageUnavailable` label, and adds an `image-unavailable` warning. */
+  missingImages?: 'reject' | 'describe'
+  /** What to do when the document changes before the page is ready. `'reject'`, the default, rejects with `stale-document`. `'continue'` prints the document as it stood at the call, whatever is edited or loaded meanwhile; only `destroy()` stops it. */
+  onEdit?: 'reject' | 'continue'
 }
 /** The whole document, ready to print. The host owns the Print or PDF command. */
 export interface PrintableDocument extends DocumentVersion {
@@ -597,7 +612,7 @@ export interface EditorLabels {
   diagramRendered?: string
   /** Name of an image that has no alt text, in copied, printed and readable text, and the alt text of a pasted image that has no file name. */
   imageFallbackName?: string
-  /** Copied text for an image that cannot be exported, and the text a pasted image that cannot be imported leaves in the document. `{alt}` is the image's alt text. */
+  /** Copied text for an image that cannot be exported, its printed text with `missingImages: 'describe'`, and the text a pasted image that cannot be imported leaves in the document. `{alt}` is the image's alt text. */
   imageUnavailable?: string
   /** Accessible name of the button that opens a diagram's display menu, and of the menu. */
   diagramMenu?: string

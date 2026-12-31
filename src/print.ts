@@ -8,7 +8,7 @@ import { fileReference } from './linked-syntax'
 import { sourceFrontmatter } from './literals'
 import { diagramImage, renderDiagram, type DiagramStore } from './mermaid'
 import { captureDiagramTheme } from './diagram-theme'
-import { defaultLabels, type ResolvedLabels } from './labels'
+import { defaultLabels, fillLabel, type ResolvedLabels } from './labels'
 import { portableFile, portableFileImage } from './portable-files'
 import { withFileSignal } from './files'
 import {
@@ -18,6 +18,7 @@ import {
   type FileAdapter,
   type PortableImage,
   type PrintableDocument,
+  type PrintableOptions,
   type PrintableWarning,
 } from './types'
 
@@ -60,6 +61,7 @@ img { max-width: 100%; height: auto; }
 figure { margin-inline: 0; }
 .inkkit-print-diagram img { display: block; }
 figure, img { break-inside: avoid; }
+.inkkit-print-missing-image { padding-inline: .35em; border: 1px solid #aaa; border-radius: 2px; font-style: italic; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 hr { border: 0; border-top: 1px solid #aaa; }
 @page { margin: 18mm; }
 @media print {
@@ -270,6 +272,7 @@ const printClasses = new Set([
   'inkkit-print-task-marker',
   'inkkit-print-task-done',
   'inkkit-print-diagram',
+  'inkkit-print-missing-image',
 ])
 
 function safeLink(value: string): string | undefined {
@@ -337,13 +340,14 @@ function cleanSemantics(
 export async function printableMarkdown(
   content: Fragment,
   schema: Schema,
-  adapter: ImageAdapter | undefined,
+  adapter: Pick<ImageAdapter, 'exportImage'> | undefined,
   context: DocumentContext,
   files?: FileAdapter,
   signal: AbortSignal = new AbortController().signal,
   diagrams?: DiagramStore,
   diagramRoot?: HTMLElement,
   labels: ResolvedLabels = defaultLabels,
+  missingImages: PrintableOptions['missingImages'] = 'reject',
 ): Promise<PrintableContent> {
   signal.throwIfAborted()
   const diagramTheme = captureDiagramTheme(diagramRoot)
@@ -405,9 +409,11 @@ export async function printableMarkdown(
     ...container.querySelectorAll('img'),
   ].entries()) {
     const node = references[index]
+    let description = ''
     try {
       if (!node) throw new Error('The authored image is unavailable.')
       const reference = fileReference(node)
+      description = reference.label || ''
       const file = files
         ? await portableFile(node, files, context, signal, labels)
         : undefined
@@ -426,6 +432,7 @@ export async function printableMarkdown(
         })
         continue
       }
+      description = file?.label || description
       if (!file && !adapter)
         throw new Error('The authored image is unavailable.')
       const image = await validatedImage(
@@ -440,18 +447,24 @@ export async function printableMarkdown(
       signal.throwIfAborted()
       images.set(element, image)
       element.setAttribute('src', bytesToDataURL(image.bytes, image.mimeType))
-      element.setAttribute('alt', file?.label || reference.label || '')
+      element.setAttribute('alt', description)
       if (reference.width != null && reference.width > 0)
         element.setAttribute('width', String(Math.min(4096, reference.width)))
     } catch (error) {
       signal.throwIfAborted()
-      throw new InkKitError(
-        'image-unavailable',
+      const message =
         error instanceof Error
           ? error.message
-          : 'The authored image is unavailable.',
-        { cause: error },
-      )
+          : 'The authored image is unavailable.'
+      if (missingImages !== 'describe')
+        throw new InkKitError('image-unavailable', message, { cause: error })
+      const note = document.createElement('span')
+      note.className = 'inkkit-print-missing-image'
+      note.textContent = fillLabel(labels.imageUnavailable, {
+        alt: description || labels.imageFallbackName,
+      })
+      element.replaceWith(note)
+      warnings.push({ code: 'image-unavailable', message, description })
     }
   }
   for (const code of container.querySelectorAll(
