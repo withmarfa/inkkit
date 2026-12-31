@@ -164,6 +164,7 @@ const editorGroups = [
       'snapshot',
       'formats',
       'convertDocument',
+      'portableSnapshot',
       'printableSnapshot',
     ],
   },

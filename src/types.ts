@@ -383,6 +383,11 @@ export interface ClipboardImage {
 }
 /** What `clipboardSnapshot` copies: the whole document or the current selection. */
 export type ClipboardScope = 'document' | 'selection'
+/** A document's Markdown for other apps, with the document version it was written from. */
+export interface PortableMarkdown extends DocumentVersion {
+  /** Not what the host saves: loading it back loses the empty paragraphs. */
+  markdown: string
+}
 /** Clipboard content, with the document version it was copied from. */
 export interface ClipboardOutput extends DocumentVersion {
   text: string
