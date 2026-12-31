@@ -1225,7 +1225,8 @@ export class InkKitEditor<F extends DocumentFormat = TextDocumentFormat> {
   }
 
   /** The whole document as Markdown to export, share or copy to another app: the saved text with each empty paragraph as an empty line, not `<br />`.
-   *  A `<br />` stays where the blocks around it would join without it. TXT is returned as it is, and RTF as `convertDocument` writes it.
+   *  A `<br />` stays where the blocks around it would join without it. An empty task is `- [ ]`, which GitHub Flavored Markdown reads as text.
+   *  TXT is returned as it is. RTF is written as `convertDocument` writes it, with no list of what was lost.
    *  Throws `preservation` rather than return partial text. Save `snapshot()`, not this. */
   portableSnapshot(expectedGeneration?: number): PortableMarkdown {
     const saved = this.savedText(expectedGeneration)

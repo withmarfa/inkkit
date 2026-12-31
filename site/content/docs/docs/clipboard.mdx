@@ -74,7 +74,7 @@ const { markdown } = editor.portableSnapshot(generation)
 await navigator.clipboard.writeText(markdown)
 ```
 
-An empty paragraph is an empty line here, not the `<br />` line a save needs, so don't save it. For the selection, use the `markdown` of `clipboardSnapshot('selection', generation)`.
+Empty paragraphs become empty lines, except where blocks would then join. Don't save this text: loading it loses them. For the selection, use the `markdown` of `clipboardSnapshot('selection', generation)`.
 
 ## Paste
 
