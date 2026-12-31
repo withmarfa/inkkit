@@ -9,7 +9,21 @@ allowBuilds:
   sharp: true
   workerd: true
 
+# WithMarfa's own packages are used as soon as they are published.
+minimumReleaseAgeExclude:
+  - '@withmarfa/*'
+
+# `@playwright/test` is pinned to 1.66.0 in `package.json`: 1.66.1 brings Chromium 161, which takes seconds to open source mode in a long note, from the second time on, because it restyles one element for each line of a text field. Chromium 162 does not. Look again when a release brings 162 and passes `test/browser/long-note-scaling.spec.ts`.
+
+# Held because the later release changes what an edit saves or selects.
+overrides:
+  # 2.2.3 and later write part of a word made italic as `**k&#x65;_&#x70;t_**`, not `**ke*pt***`. Look again when a release keeps the first marker that reads back.
+  mdast-util-to-markdown: 2.2.2
+  # 1.43 and later handle mouse selection and read the browser's caret themselves: Backspace after find and one arrow key deletes the whole match, and Mod-click selects a wiki link, so the next key replaces it. Look again when `find-delete.spec.ts` and `link-modifier.spec.ts` in `test/browser` pass.
+  prosemirror-view: 1.42.9
+
 patchedDependencies:
   micromark-util-edit-map@1.0.0: patches/micromark-util-edit-map@1.0.0.patch
-  prosemirror-drop-indicator@0.1.4: patches/prosemirror-drop-indicator@0.1.4.patch
-  prosemirror-view@1.42.6: patches/prosemirror-view@1.42.6.patch
+  prosemirror-history@1.5.3: patches/prosemirror-history@1.5.3.patch
+  prosemirror-transform@1.14.0: patches/prosemirror-transform@1.14.0.patch
+  prosemirror-view@1.42.9: patches/prosemirror-view@1.42.9.patch

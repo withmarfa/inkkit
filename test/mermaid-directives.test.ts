@@ -286,5 +286,5 @@ test('the directive check was verified against the installed Pele', () => {
   }
   // refuseDirectives reads each diagram type's own fields; check them again
   // against the new version's parsers before changing this.
-  expect(version).toBe('1.12.0')
+  expect(version).toBe('1.13.0')
 })

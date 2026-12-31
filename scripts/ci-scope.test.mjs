@@ -133,7 +133,7 @@ test('anything the browser suites read, or an unknown path, runs them', () => {
     'test/browser/selection.spec.ts',
     'test/browser/fixtures.ts',
     'playground/main.ts',
-    'patches/prosemirror-view@1.42.6.patch',
+    'patches/prosemirror-view@1.42.9.patch',
     'package.json',
     'pnpm-lock.yaml',
     'playwright.config.ts',

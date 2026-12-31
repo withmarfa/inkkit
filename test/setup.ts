@@ -6,6 +6,14 @@ Range.prototype.getClientRects ??= none
 Range.prototype.getBoundingClientRect ??= zero
 // Nor does it hit-test; a drop point then resolves to the start of the document.
 document.elementFromPoint ??= () => null
+// jsdom's mouse holds no button, so capture always throws; a dispatched drag needs none.
+Element.prototype.setPointerCapture = () => {}
+// jsdom reports a fine pointer, which turns on the drawn selection and caret, and those need layout.
+Object.defineProperty(window, 'matchMedia', {
+  value: undefined,
+  configurable: true,
+  writable: true,
+})
 // The editor runs in a macOS web view, so Mod means Meta; jsdom reports no platform.
 Object.defineProperty(navigator, 'platform', {
   value: 'MacIntel',

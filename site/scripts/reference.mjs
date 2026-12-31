@@ -1,8 +1,8 @@
 // Writes the API reference from the built type definitions; with `--check` it fails on an undocumented export or member, a missing code, or an ungrouped token or label.
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { API, SymbolFlags } from 'typescript/unstable/sync'
-import { SyntaxKind } from 'typescript/unstable/ast'
+import { API, SymbolFlags } from 'typescript/sync'
+import { SyntaxKind } from 'typescript/ast'
 
 const site = resolve(import.meta.dirname, '..')
 const root = resolve(site, '..')
@@ -70,9 +70,9 @@ function declarationText(node) {
 function load() {
   const api = new API({ cwd: root })
   const config = resolve(site, 'scripts/api-tsconfig.json')
-  const snapshot = api.updateSnapshot({ openProjects: [config] })
+  const snapshot = api.createSnapshot({ openProjects: [config] })
   try {
-    const project = snapshot.getProject(config)
+    const project = snapshot.getConfiguredProject(config)
     const source = project.program.getSourceFile(
       resolve(root, 'dist/index.d.ts'),
     )

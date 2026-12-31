@@ -324,7 +324,7 @@ async function buildConsumer(packageSpec, version, entry) {
     )
     if (
       !coreNotices.includes('highlight.js@') ||
-      !/^pele@1\.12\.0 \(MIT\)/m.test(coreNotices) ||
+      !/^pele@1\.13\.0 \(MIT\)/m.test(coreNotices) ||
       !coreNotices.includes('Lucide Icons and Contributors') ||
       !coreNotices.includes('under the ISC License') ||
       /^mermaid@/m.test(coreNotices)

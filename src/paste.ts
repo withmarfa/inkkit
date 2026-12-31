@@ -133,7 +133,7 @@ export class PasteController {
           props: {
             handleDOMEvents: {
               paste: (view, event) => {
-                // ProseMirror skips handlePaste while composing, except on Android, so the browser would insert the clipboard unchecked (prosemirror-view 1.42.6).
+                // ProseMirror skips handlePaste while composing, except on Android, so the browser would insert the clipboard unchecked (prosemirror-view 1.42.9).
                 if (view.composing && view.editable && !androidKeyboard()) {
                   event.preventDefault()
                   options.onError?.(

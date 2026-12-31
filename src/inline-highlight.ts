@@ -91,7 +91,7 @@ const highlightInputRule = $inputRule((ctx) => {
       handler: Exclude<ConstructorParameters<typeof InputRule>[1], string>
     }
   ).handler
-  return new InputRule(pattern, (state, match, start, end) => {
+  return new InputRule(pattern, (state, match, start, end, text) => {
     const parentStart = state.selection.$from.start()
     const prefix = state.selection.$from.parent.textBetween(
       0,
@@ -111,7 +111,7 @@ const highlightInputRule = $inputRule((ctx) => {
     }
     walk(tree)
     if (!valid) return null
-    return apply(state, match, start, end)
+    return apply(state, match, start, end, text)
   })
 })
 

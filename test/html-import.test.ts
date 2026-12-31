@@ -779,3 +779,21 @@ test('loose list items pasted beside tables and paragraphs land and reopen the s
       }
   })
 })
+
+test('a pasted list that names its marker keeps its items and numbers', async () => {
+  await withEditor(async (session) => {
+    for (const [html, expected] of [
+      ['<ol data-delimiter="."><li>x</li><li>y</li></ol>', '1. x\n2. y\n'],
+      ['<ol data-delimiter=")"><li>x</li><li>y</li></ol>', '1. x\n2. y\n'],
+      ['<ul data-marker="*"><li>x</li><li>y</li></ul>', '- x\n- y\n'],
+      [
+        '<ul data-marker="+"><li>x<ol data-delimiter=")"><li>y</li></ol></li></ul>',
+        '- x\n  1. y\n',
+      ],
+    ] as const) {
+      const result = await insert(session, html, 'paste')
+      expect(session.errors, html).toEqual([])
+      expect(result.text, html).toBe(expected)
+    }
+  })
+})

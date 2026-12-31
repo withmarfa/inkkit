@@ -157,3 +157,12 @@ for (const [key, saved] of [
       })
       expect(marks).toEqual([['strong'], ['strong']])
     }))
+
+test('removing bold from text around a comment leaves no mark on the comment', () =>
+  run((editor) => {
+    editor.loadDocument({ ...input, text: '**a <!-- c --> b**\n' })
+    const { snapshotId, text } = editor.textSnapshot()
+    editor.selectTextRange({ snapshotId, from: 0, to: text.length })
+    editor.format('bold')
+    expect(editor.snapshot().text).toBe('a <!-- c --> b\n')
+  }))
