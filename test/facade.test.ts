@@ -175,13 +175,13 @@ test('multiline literal paste retains source characters and its final break on r
     editor.loadDocument({ ...input, text: '' })
     const text = 'first\nsecond\n\n**literal** &#x20;\n'
     editor.pasteAsPlainText(text)
-    expect((await editor.clipboardSnapshot()).text).toBe(text + '\n')
+    expect((await editor.clipboardSnapshot()).text).toBe(text)
     const saved = editor.snapshot().text
     editor.undo(1)
     expect(editor.snapshot().text).toBe('')
     editor.loadDocument({ ...input, generation: 2, text: saved })
     expect(editor.snapshot().text).toBe(saved)
-    expect((await editor.clipboardSnapshot()).text).toBe(text + '\n')
+    expect((await editor.clipboardSnapshot()).text).toBe(text)
   }))
 
 test('TXT find wraps literal matches and respects composition', () =>
