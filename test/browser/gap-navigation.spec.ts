@@ -180,3 +180,36 @@ test('the end of the document stops at a folded heading', async ({
     await expect(page.locator('.inkkit-folded-content')).toHaveCount(1)
   }
 })
+
+test('letters typed right after the arrow keys open a folded callout are kept', async ({
+  page,
+  openFixture,
+}) => {
+  const folded = (body: string) => `> [!note]- Title\n> ${body}`
+  for (const [source, keys] of [
+    [
+      (body: string) => `${folded(body)}\n\n${picture}\n\nTwo\n`,
+      [documentEnd, 'ArrowUp', 'ArrowUp', 'ArrowUp'],
+    ],
+    [
+      (body: string) => `${folded(body)}\n\n${code}\n`,
+      [documentEnd, lineStart, 'ArrowUp'],
+    ],
+    [
+      (body: string) => `Two\n\n${picture}\n\n${folded(body)}\n`,
+      [documentStart, 'ArrowDown', documentEnd],
+    ],
+    [
+      (body: string) => `Two\n\n${folded(body)}\n`,
+      [documentStart, documentEnd],
+    ],
+  ] as const) {
+    // A page of its own, as a callout loaded in place of an open one stays open.
+    await openFixture('images')
+    await load(page, source('Body'))
+    const callout = page.locator('.inkkit-callout')
+    await expect(callout).toHaveAttribute('data-inkkit-folded', 'true')
+    expect(await typed(page, [...keys]), source('Body')).toBe(source('BodyXYZ'))
+    await expect(callout).toHaveAttribute('data-inkkit-folded', 'false')
+  }
+})

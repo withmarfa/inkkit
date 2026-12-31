@@ -68,15 +68,24 @@ export function revealCalloutAncestors(
   position: number,
 ): void {
   let element = elementAt(view, position)
+  let opened = false
   while (element && element !== view.dom) {
-    if (element.getAttribute('data-inkkit-folded') === 'true')
+    if (element.getAttribute('data-inkkit-folded') === 'true') {
       element
         .querySelector<HTMLButtonElement>(
           ':scope > .inkkit-callout-header > [data-inkkit-callout-toggle]',
         )
         ?.click()
+      opened = true
+    }
     element = element.parentElement
   }
+  // WebKit 27 drops text typed at a selection that was set while its text was hidden, until the selection is set anew.
+  const selection = opened && view.hasFocus() && document.getSelection()
+  if (!selection || !selection.anchorNode || !selection.focusNode) return
+  const { anchorNode, anchorOffset, focusNode, focusOffset } = selection
+  selection.removeAllRanges()
+  selection.setBaseAndExtent(anchorNode, anchorOffset, focusNode, focusOffset)
 }
 
 function plainHeader(
