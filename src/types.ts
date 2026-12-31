@@ -387,7 +387,7 @@ export type ClipboardScope = 'document' | 'selection'
 export interface PortableDocument extends DocumentVersion {
   /** Not what the host saves: loading it back loses the empty paragraphs. */
   markdown: string
-  /** The readable text that `clipboardSnapshot` gives for the document. It asks no adapter, so an image or a file goes by the name it has in the document. */
+  /** The readable text that `clipboardSnapshot` gives for the document. It asks no adapter, so an image or a file goes by the name it has in the document, or stays as Markdown in an editor with no `images` or `files` adapter. */
   text: string
 }
 /** Clipboard content, with the document version it was copied from. */
@@ -414,7 +414,7 @@ export interface PrintableWarning {
     | 'attachment-unavailable'
     | 'image-unavailable'
   message: string
-  /** The description of the image, only with `image-unavailable`. Empty when the image has none. */
+  /** The image's alt text, only with `image-unavailable`. Empty when there is none. With a `FileAdapter`, the file's label, or else the alt text or the reference. */
   description?: string
 }
 /** Choices for one `printableSnapshot` call. */
@@ -423,7 +423,7 @@ export interface PrintableOptions {
   exportImage?: ImageAdapter['exportImage']
   /** What to do with an image that can't be embedded. `'reject'`, the default, rejects with `image-unavailable`. `'describe'` prints its description, worded by the `imageUnavailable` label, and adds an `image-unavailable` warning. */
   missingImages?: 'reject' | 'describe'
-  /** What to do when the document changes before the page is ready. `'reject'`, the default, rejects with `stale-document`. `'continue'` prints the document as it stood at the call, whatever is edited or loaded meanwhile; only `destroy()` stops it. */
+  /** What to do when the document changes before the page is ready. `'reject'`, the default, rejects with `stale-document`. `'continue'` prints the document as it stood at the call, whatever is edited or loaded meanwhile; only `destroy()` stops it. The call itself still rejects during a composition or an image import. */
   onEdit?: 'reject' | 'continue'
 }
 /** The whole document, ready to print. The host owns the Print or PDF command. */
