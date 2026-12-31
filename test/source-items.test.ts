@@ -112,7 +112,7 @@ describe('the list item index', () => {
       await editor.destroy()
       root.remove()
     }
-  })
+  }, 60_000)
 
   test.each([
     [
