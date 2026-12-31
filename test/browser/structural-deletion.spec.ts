@@ -31,6 +31,8 @@ const cases = [
 ] as const
 for (const [name, source, result] of cases) {
   test(`emptying the first line: ${name}`, async ({ page, openFixture }) => {
+    // Undo groups edits by time, so a slow machine would split the three deletions.
+    await page.clock.setFixedTime(new Date())
     await openFixture()
     const ending = source.includes('\r\n') ? '\r\n' : '\n'
     const tail =
