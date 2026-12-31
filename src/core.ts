@@ -69,6 +69,7 @@ export type {
   ClipboardScope,
   ClipboardImage,
   ClipboardDiagram,
+  PortableMarkdown,
   PrintableDocument,
   PrintableWarning,
   TextRange,

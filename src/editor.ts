@@ -134,6 +134,7 @@ import {
   richContentMarkdown,
   richTextToMarkdown,
 } from './formats/convert'
+import { portableMarkdown } from './portable-markdown'
 import { sourceAttribute, type SourceProvenance } from './source'
 import { referenceDefinitions } from './references'
 import { mediaPolicyEvent, requestRefresh } from './files'
@@ -157,6 +158,7 @@ import {
   type ClipboardInput,
   type ClipboardOutput,
   type ClipboardScope,
+  type PortableMarkdown,
   type PrintableDocument,
   type TextRange,
   type ReadableTextSnapshot,
@@ -1220,6 +1222,25 @@ export class InkKitEditor<F extends DocumentFormat = TextDocumentFormat> {
     throw invalidArgument(
       `InkKit does not convert ${from} to ${format}; ${from === 'txt' || format === 'txt' ? 'the host converts plain text' : 'convert through another format'}`,
     )
+  }
+
+  /** The whole document as Markdown to export, share or copy to another app: the saved text with each empty paragraph as an empty line, not `<br />`.
+   *  A `<br />` stays where the blocks around it would join without it. TXT is returned as it is, and RTF as `convertDocument` writes it.
+   *  Throws `preservation` rather than return partial text. Save `snapshot()`, not this. */
+  portableSnapshot(expectedGeneration?: number): PortableMarkdown {
+    const saved = this.savedText(expectedGeneration)
+    const { documentId, generation, revision, format } = saved
+    const { ctx } = this.editor
+    const text =
+      format === 'rtf'
+        ? richTextToMarkdown(ctx, richTextFromText(saved.text)).text
+        : saved.text
+    return {
+      documentId,
+      generation,
+      revision,
+      markdown: format === 'txt' ? text : portableMarkdown(ctx, text),
+    }
   }
 
   /** The whole document as standalone HTML for printing. Rejects rather than return partial
@@ -2556,6 +2577,7 @@ export class InkKitEditor<F extends DocumentFormat = TextDocumentFormat> {
       'reloadDocument',
       'snapshot',
       'convertDocument',
+      'portableSnapshot',
       'printableSnapshot',
       'clipboardSnapshot',
       'paste',
