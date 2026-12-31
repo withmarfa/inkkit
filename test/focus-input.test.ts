@@ -58,8 +58,8 @@ for (const text of ['Background document', 'Béfore 😀 after\r\n']) {
     const node = surface.querySelector('p')!.firstChild!
     surface.dispatchEvent(
       new KeyboardEvent('keydown', {
-        key: 'ArrowDown',
-        keyCode: 40,
+        key: 'ArrowRight',
+        keyCode: 39,
         metaKey: true,
         bubbles: true,
         cancelable: true,
@@ -132,8 +132,8 @@ test('a caret key back to where focus put the caret wins over the pending correc
   const { anchorNode, anchorOffset } = selection
   surface.dispatchEvent(
     new KeyboardEvent('keydown', {
-      key: 'ArrowDown',
-      keyCode: 40,
+      key: 'ArrowRight',
+      keyCode: 39,
       metaKey: true,
       bubbles: true,
       cancelable: true,
