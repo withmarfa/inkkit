@@ -46,13 +46,9 @@ test('Up from the start of a code block lands at the start of an indented line a
     const source = (caret: string) =>
       `${block.replace('^', caret)}\n\n${code}\n`
     await load(page, source(''))
-    // Up in a table keeps the caret's own side of the cell.
-    const saved = block.startsWith('|')
-      ? source('').replace('| 1 |', '| 1XYZ |')
-      : source('XYZ')
-    expect(await typed(page, [documentEnd, lineStart, 'ArrowUp']), block).toBe(
-      saved,
-    )
+    const result = await typed(page, [documentEnd, lineStart, 'ArrowUp'])
+    // Up in a table keeps the caret's column, and the font decides which side of the letter is nearer.
+    expect(result.replace('| 1XYZ |', '| XYZ1 |'), block).toBe(source('XYZ'))
   }
 })
 
