@@ -229,7 +229,7 @@ export const readsImagesCtx = $ctx<boolean, 'inkkitReadsImages'>(
   'inkkitReadsImages',
 )
 
-/** Reads images as images in an editor without adapters, whose own document keeps them as source. */
+// Reads images as images in an editor without adapters, whose own document keeps them as source.
 export function parseWithImages(ctx: Ctx, text: string): ProseNode {
   ctx.set(readsImagesCtx.key, true)
   try {
