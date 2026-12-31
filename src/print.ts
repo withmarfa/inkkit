@@ -27,7 +27,7 @@ type PrintableContent = Pick<
 >
 
 const styles = `
-:root { color-scheme: light; font: 11pt/1.5 Arial, sans-serif; }
+:root { color-scheme: light; font: 11pt/1.5 -apple-system, BlinkMacSystemFont, system-ui, Arial, sans-serif; }
 html, body { margin: 0; padding: 0; height: auto; overflow: visible; background: white; color: #222; }
 .inkkit-print-document { padding: 1rem; overflow-wrap: anywhere; }
 h1, h2, h3, h4, h5, h6 { line-height: 1.25; break-after: avoid; }
@@ -45,7 +45,9 @@ blockquote { margin-inline: 0; padding-inline-start: 1em; border-inline-start: 3
 .inkkit-callout-body { display: block; }
 .inkkit-print-footnote { border-inline-start: 2px solid #aaa; padding-inline-start: 1em; margin-bottom: 1em; }
 sup, sub { font-size: .75em; }
-.inkkit-print-task-marker { font-family: ui-monospace, Menlo, monospace; }
+.inkkit-print-task { list-style: none; }
+.inkkit-print-task-marker { display: inline-block; position: relative; box-sizing: border-box; width: .75rem; height: .75rem; margin-inline: -1.25rem .5rem; border: 1px solid #555; border-radius: 2px; line-height: .7rem; white-space: nowrap; color: transparent; }
+.inkkit-print-task-done::after { content: ''; position: absolute; left: .22rem; top: .03rem; width: .18rem; height: .43rem; border: solid #222; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
 table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: .95em; }
 th, td { border: 1px solid #aaa; padding: .4em .6em; vertical-align: top; overflow-wrap: anywhere; }
 th { font-weight: bold; }
@@ -263,7 +265,9 @@ const printClasses = new Set([
   'inkkit-callout-title',
   'inkkit-callout-body',
   'inkkit-print-footnote',
+  'inkkit-print-task',
   'inkkit-print-task-marker',
+  'inkkit-print-task-done',
   'inkkit-print-diagram',
 ])
 
@@ -345,6 +349,10 @@ export async function printableMarkdown(
   content = shareableFragment(content)
   const container = document.createElement('div')
   container.innerHTML = clipboardContent(content, schema).html
+  if (container.innerHTML !== '<p></p>')
+    for (const paragraph of container.querySelectorAll('p:empty'))
+      if (!paragraph.closest('th, td'))
+        paragraph.append(document.createElement('br'))
   const references: Node[] = []
   const tasks: (boolean | null)[] = []
   content.descendants((node) => {
@@ -353,8 +361,11 @@ export async function printableMarkdown(
   })
   for (const [index, item] of [...container.querySelectorAll('li')].entries()) {
     if (tasks[index] == null) continue
+    item.classList.add('inkkit-print-task')
+    // The styles draw this as a box with borders, which print without backgrounds; its unseen text is what a copy from the PDF carries.
     const marker = document.createElement('span')
     marker.className = 'inkkit-print-task-marker'
+    if (tasks[index]) marker.classList.add('inkkit-print-task-done')
     marker.textContent = tasks[index] ? '[x] ' : '[ ] '
     ;(item.firstElementChild?.tagName === 'P'
       ? item.firstElementChild

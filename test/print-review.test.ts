@@ -788,3 +788,56 @@ test('print keeps mail and phone links and drops links with an unsafe address', 
     ])
     expect(page.body.textContent).toContain('call run file rel')
   }))
+
+test('print draws each task as a box in the marker column and keeps its state as text', () =>
+  run(async (editor) => {
+    editor.loadDocument({
+      ...input,
+      text: '* [ ] open\r\n    1. [X] Δ done\r\n* plain\r\n',
+    })
+    const printed = await editor.printableSnapshot()
+    const items = [...body(printed.html).querySelectorAll('li')]
+    expect(items.map((item) => item.className)).toEqual([
+      'inkkit-print-task',
+      'inkkit-print-task',
+      '',
+    ])
+    expect(
+      items.map(
+        (item) =>
+          item.querySelector(':scope > p > .inkkit-print-task-marker')
+            ?.outerHTML,
+      ),
+    ).toEqual([
+      '<span class="inkkit-print-task-marker">[ ] </span>',
+      '<span class="inkkit-print-task-marker inkkit-print-task-done">[x] </span>',
+      undefined,
+    ])
+    expect(printed.styles).toContain('.inkkit-print-task { list-style: none; }')
+  }))
+
+test('print keeps blank lines, except in table cells and a wholly empty document', () =>
+  run(async (editor) => {
+    const blank = async (text: string, generation: number) => {
+      editor.loadDocument({ ...input, generation, text })
+      const content = body((await editor.printableSnapshot()).html)
+      return [...content.querySelectorAll('p')]
+        .filter((p) => p.querySelector(':scope > br:only-child'))
+        .map((p) => p.parentElement!.tagName)
+    }
+    expect(
+      await blank(
+        'a\n\n<br />\n\n> b\n>\n> <br />\n\n> [!NOTE]\n> c\n>\n> <br />\n\n- \n- d\n\n| e |\n| - |\n|   |\n',
+        1,
+      ),
+    ).toEqual(['MAIN', 'BLOCKQUOTE', 'DIV', 'LI'])
+    expect(await blank('<br />\n', 2)).toEqual([])
+  }))
+
+test('print asks for the system interface font before Arial', () =>
+  run(async (editor) => {
+    editor.loadDocument({ ...input, text: 'Body\n' })
+    expect((await editor.printableSnapshot()).styles).toContain(
+      'font: 11pt/1.5 -apple-system, BlinkMacSystemFont, system-ui, Arial, sans-serif;',
+    )
+  }))
