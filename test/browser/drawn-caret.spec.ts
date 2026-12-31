@@ -370,7 +370,9 @@ for (const [fixture, cases] of Object.entries(besides))
             .evaluate((node: HTMLImageElement) => node.decode())
         await line.click()
         const right = end === (dir === 'ltr')
-        await page.keyboard.press(right ? lineEnd : lineStart)
+        // Command with an arrow goes to a side of the line, and Home and End to an end of its text.
+        const toEnd = process.platform === 'darwin' ? right : end
+        await page.keyboard.press(toEnd ? lineEnd : lineStart)
         const box = (await object.boundingBox())!
         const caret = await drawnWhereTypingLands(page, name, letter)
         expect(
