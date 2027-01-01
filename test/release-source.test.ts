@@ -74,7 +74,7 @@ test('a maintenance branch tip that main already contains stays a maintenance re
   git('update-ref', 'refs/remotes/origin/release/0.1.0', base)
   const source = checkReleaseSource(base, '0.1.0', cwd)
   expect(source).toBe('release/0.1.0')
-  expect(distTag(source, '0.1.0')).toBe('maintenance')
+  expect(distTag(source)).toBe('maintenance')
 })
 
 test('an unmerged feature branch cannot release', () => {
@@ -108,36 +108,36 @@ test('an obsolete maintenance candidate cannot release', () => {
   )
 })
 
-test('a prerelease can name a commit already on main', () => {
-  const { cwd, base } = repository()
-  expect(checkReleaseSource(base, '0.8.0-alpha.1', cwd)).toBe('main')
-})
+test.each(['0.9.0-beta.1', '0.8.0-alpha.1', '1.0.0-rc.2'])(
+  'the prerelease %s cannot release from main or from its own maintenance branch',
+  (version) => {
+    const { cwd, git, base } = repository()
+    expect(() => checkReleaseSource(base, version, cwd)).toThrow(
+      `Version ${version} cannot be released: InkKit publishes only full versions`,
+    )
+    git('update-ref', `refs/remotes/origin/release/${version}`, 'HEAD')
+    expect(() => checkReleaseSource('HEAD', version, cwd)).toThrow(
+      'never a prerelease',
+    )
+  },
+)
 
-test('a prerelease from the matching maintenance branch tip can release', () => {
-  const { cwd, git } = repository()
-  git('tag', 'v0.1.1-rc.1')
-  git('update-ref', 'refs/remotes/origin/release/0.1.1-rc.1', 'HEAD')
-  expect(checkReleaseSource('refs/tags/v0.1.1-rc.1', '0.1.1-rc.1', cwd)).toBe(
-    'release/0.1.1-rc.1',
-  )
-})
-
-test('release versions are x.y.z with an optional prerelease suffix', () => {
-  for (const version of ['0.8.0', '0.8.0-alpha.1', '1.0.0-rc.2'])
+test('a release version is a full x.y.z', () => {
+  for (const version of ['0.8.0', '0.10.12', '1.0.0'])
     expect(releaseVersion.test(version)).toBe(true)
   for (const version of [
     '0.8',
     'v0.8.0',
+    '0.8.0-alpha.1',
     '0.8.0-',
-    '0.8.0 -alpha',
-    '0.8.0-a/b',
+    '0.8.0+build.1',
+    '0.8.0\n',
+    '',
   ])
     expect(releaseVersion.test(version)).toBe(false)
 })
 
-test('the dist-tag keeps a prerelease and a maintenance release off latest', () => {
-  expect(distTag('main', '0.8.0')).toBe('latest')
-  expect(distTag('main', '0.8.0-alpha.1')).toBe('next')
-  expect(distTag('release/0.7.18', '0.7.18')).toBe('maintenance')
-  expect(distTag('release/0.7.18-rc.1', '0.7.18-rc.1')).toBe('next')
+test('only a release from main moves latest', () => {
+  expect(distTag('main')).toBe('latest')
+  expect(distTag('release/0.7.18')).toBe('maintenance')
 })
