@@ -57,7 +57,7 @@ jobs:
           node --version
           npm --version
           case "$DIST_TAG" in
-            latest | next | maintenance) ;;
+            latest | maintenance) ;;
             *) echo "::error::Unexpected dist-tag '$DIST_TAG'"; exit 1 ;;
           esac
           version="${GITHUB_REF_NAME#v}"

@@ -1,0 +1,88 @@
+diff --git a/lib/index.js b/lib/index.js
+index 980d31004e4fb3221238816682633987b236e05c..ecbc877be02d931efe72b45503ab4c6d9e2b9e66 100644
+--- a/lib/index.js
++++ b/lib/index.js
+@@ -451,17 +451,25 @@ function typedCharInCodeSpan(state, from, to = from) {
+   return hasCodeMark((_a = $from.marksAcross(state.doc.resolve(to))) != null ? _a : []);
+ }
+ 
++function textBeforeCaret({ parent, parentOffset: end }) {
++  let start = Math.max(0, end - 500);
++  while (start && !parent.textBetween(start - 1, start, "", "\uFFFC")) start--;
++  let text = "";
++  parent.nodesBetween(start, end, (node, pos) => {
++    const from = Math.max(start, pos);
++    const to = Math.min(end, pos + node.nodeSize);
++    text += node.isText ? node.text.slice(from - pos, to - pos) : "\uFFFC".repeat(to - from);
++    return false;
++  });
++  return text;
++}
++
+ function run(view, from, to, text, rules, plugin) {
+   if (view.composing) return false;
+   const state = view.state;
+   const $from = state.doc.resolve(from);
+   const inCodeNode = Boolean($from.parent.type.spec.code);
+-  const textBefore = $from.parent.textBetween(
+-    Math.max(0, $from.parentOffset - 500),
+-    $from.parentOffset,
+-    void 0,
+-    "\uFFFC"
+-  ) + text;
++  const textBefore = textBeforeCaret($from) + text;
+   for (let _matcher of rules) {
+     const matcher = _matcher;
+     const skipCodeMark = matcher.inCodeMark === false;
+diff --git a/src/toolkit/input-rules/custom-input-rules.ts b/src/toolkit/input-rules/custom-input-rules.ts
+index 5222d2393d8402b362022af57b8e51b1aa07dff2..cc0ac94e18a0cfd49ad6e4c75b9451085739f8ae 100644
+--- a/src/toolkit/input-rules/custom-input-rules.ts
++++ b/src/toolkit/input-rules/custom-input-rules.ts
+@@ -1,4 +1,5 @@
+ import type { InputRule } from '../../inputrules'
++import type { ResolvedPos } from '../../model'
+ import type { EditorState, TextSelection, Transaction } from '../../state'
+ import type { EditorView } from '../../view'
+ 
+@@ -6,6 +7,26 @@ import { Plugin, PluginKey } from '../../state'
+ import { android, chrome } from '../browser'
+ import { rangeHasCodeMark, typedCharInCodeSpan } from './code-mark'
+ 
++// The text before the caret, with one character for each position so that the
++// length of a match gives its start. An inline node with content, such as a
++// comment, has a position at each end, and its text takes no part in a match.
++function textBeforeCaret({ parent, parentOffset: end }: ResolvedPos) {
++  let start = Math.max(0, end - 500)
++  // The strikethrough rule reads one more position and takes it for one
++  // character, which the edge of such a node does not give.
++  while (start && !parent.textBetween(start - 1, start, '', '\uFFFC')) start--
++  let text = ''
++  parent.nodesBetween(start, end, (node, pos) => {
++    const from = Math.max(start, pos)
++    const to = Math.min(end, pos + node.nodeSize)
++    text += node.isText
++      ? node.text!.slice(from - pos, to - pos)
++      : '\uFFFC'.repeat(to - from)
++    return false
++  })
++  return text
++}
++
+ function run(
+   view: EditorView,
+   from: number,
+@@ -18,13 +39,7 @@ function run(
+   const state = view.state
+   const $from = state.doc.resolve(from)
+   const inCodeNode = Boolean($from.parent.type.spec.code)
+-  const textBefore =
+-    $from.parent.textBetween(
+-      Math.max(0, $from.parentOffset - 500),
+-      $from.parentOffset,
+-      undefined,
+-      '\uFFFC'
+-    ) + text
++  const textBefore = textBeforeCaret($from) + text
+   for (let _matcher of rules) {
+     const matcher = _matcher as unknown as {
+       match: RegExp

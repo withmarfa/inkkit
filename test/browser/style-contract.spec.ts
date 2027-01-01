@@ -265,6 +265,46 @@ test('the prefixed tokens still change the editor @linked-files', async ({
   expect(after).not.toEqual(before)
 })
 
+test('a token sets the background of highlighted text, and its default follows light and dark @linked-files', async ({
+  page,
+  openFixture,
+}) => {
+  await openFixture('linked-files')
+  await page.evaluate(() =>
+    window.inkkitPlayground.replaceDocument(
+      '==Plain==, [==linked==](https://example.test) and **==bold==**\n',
+      'md',
+    ),
+  )
+  await expect(page.locator('.inkkit-root mark')).toHaveCount(3)
+  // Engines write a mixed color differently, so each one computes what to expect.
+  const expectHighlights = async (color: string) => {
+    const [expected, ...found] = await page.evaluate((color) => {
+      const probe = document.createElement('i')
+      probe.style.background = color
+      document.body.append(probe)
+      const colors = [
+        probe,
+        ...document.querySelectorAll('.inkkit-root mark'),
+      ].map((element) => getComputedStyle(element).backgroundColor)
+      probe.remove()
+      return colors
+    }, color)
+    expect(found).toEqual([expected, expected, expected])
+  }
+  await page.emulateMedia({ colorScheme: 'light' })
+  await expectHighlights('color-mix(in srgb, #e5c041 38%, transparent)')
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await expectHighlights('color-mix(in srgb, #f0a000 34%, transparent)')
+  await page.addStyleTag({
+    content:
+      '#editor { --inkkit-highlight-background: light-dark(rgb(200, 240, 200), rgb(20, 80, 20)); }',
+  })
+  await expectHighlights('rgb(20, 80, 20)')
+  await page.emulateMedia({ colorScheme: 'light' })
+  await expectHighlights('rgb(200, 240, 200)')
+})
+
 const insets = (page: Page) =>
   page.evaluate(() => {
     const pad = (selector: string) => {

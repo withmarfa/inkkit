@@ -24,6 +24,7 @@ overrides:
   ws: ^8.23.4
 
 patchedDependencies:
+  '@milkdown/prose@7.28.1': patches/@milkdown__prose@7.28.1.patch
   micromark-util-edit-map@1.0.0: patches/micromark-util-edit-map@1.0.0.patch
   prosemirror-history@1.5.3: patches/prosemirror-history@1.5.3.patch
   prosemirror-transform@1.14.0: patches/prosemirror-transform@1.14.0.patch

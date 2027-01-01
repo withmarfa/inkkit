@@ -1,7 +1,12 @@
 import { leadingBOMLength } from './bom'
 import { $node, $prose, $remark } from '@milkdown/kit/utils'
 import { editorLabels } from './labels'
-import { Fragment, type Node as ProseNode } from '@milkdown/kit/prose/model'
+import {
+  Fragment,
+  type Mark,
+  type Node as ProseNode,
+} from '@milkdown/kit/prose/model'
+import { AddMarkStep } from '@milkdown/kit/prose/transform'
 import { isHistoryTransaction } from '@milkdown/kit/prose/history'
 import {
   Plugin,
@@ -503,6 +508,20 @@ export function isComment(node: ProseNode): boolean {
   return (
     node.type.name === 'comment_inline' || node.type.name === 'comment_block'
   )
+}
+
+// `addMark` leaves a comment out, so one that carries the mark being replaced takes the new one here; without it, one link would become two.
+export function replaceMark(
+  tr: Transaction,
+  from: number,
+  to: number,
+  mark: Mark,
+): Transaction {
+  tr.doc.nodesBetween(from, to, (node, pos) => {
+    if (isComment(node) && mark.type.isInSet(node.marks))
+      tr.step(new AddMarkStep(pos, pos + node.nodeSize, mark))
+  })
+  return tr.addMark(from, to, mark)
 }
 
 // Authored reference metadata can retain comments after their visible nodes are removed.

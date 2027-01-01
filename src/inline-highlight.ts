@@ -14,6 +14,7 @@ import {
   highlightMarkFromMarkdown,
   highlightMarkToMarkdown,
 } from 'mdast-util-highlight-mark'
+import { textBefore } from './smart-punctuation'
 import type { Nodes, Root } from 'mdast'
 import type { Attention, Handle } from 'mdast-util-to-markdown'
 import type { Processor } from 'unified'
@@ -92,11 +93,7 @@ const highlightInputRule = $inputRule((ctx) => {
     }
   ).handler
   return new InputRule(pattern, (state, match, start, end, text) => {
-    const parentStart = state.selection.$from.start()
-    const prefix = state.selection.$from.parent.textBetween(
-      0,
-      start - parentStart,
-    )
+    const prefix = textBefore(state, start)
     const source = prefix + match[0]
     const tree = ctx.get(remarkCtx).parse(source) as Root
     let valid = false

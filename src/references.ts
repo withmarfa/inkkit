@@ -6,6 +6,7 @@ import { literalSource } from './literals'
 import { remarkCtx } from '@milkdown/kit/core'
 import { $node, $remark, $prose } from '@milkdown/kit/utils'
 import { Plugin, PluginKey } from '@milkdown/kit/prose/state'
+import { AddMarkStep } from '@milkdown/kit/prose/transform'
 import { linkSchema } from '@milkdown/kit/preset/commonmark'
 import type { Node as ProseNode } from '@milkdown/kit/prose/model'
 import type { Nodes, Root, LinkReference } from 'mdast'
@@ -599,10 +600,13 @@ const resolvedReferenceTargets = $prose((ctx) => {
           const href = target?.url ?? ''
           const title = target?.title ?? null
           if (mark.attrs.href === href && mark.attrs.title === title) continue
-          tr.addMark(
-            pos,
-            pos + node.nodeSize,
-            mark.type.create({ ...mark.attrs, href, title }),
+          // `addMark` would leave out a comment in the link.
+          tr.step(
+            new AddMarkStep(
+              pos,
+              pos + node.nodeSize,
+              mark.type.create({ ...mark.attrs, href, title }),
+            ),
           )
         }
       })
