@@ -17,8 +17,9 @@ import {
   type Transaction,
 } from '@milkdown/kit/prose/state'
 import type { InputRule } from '@milkdown/kit/prose/inputrules'
-import { AddMarkStep } from '@milkdown/kit/prose/transform'
+import { AddMarkStep, ReplaceStep } from '@milkdown/kit/prose/transform'
 import { formatInput, formatInputCtx, type FormatInput } from './format-input'
+import { isComment } from './comments'
 import { loadedBreaks } from './loaded-breaks'
 import { formatNeutralRules } from './smart-punctuation'
 import type { Node as ProseNode } from '@milkdown/kit/prose/model'
@@ -324,20 +325,26 @@ function markdownInputRules(ctx: Ctx): void {
     held.handler = (state, match, start, end, text) => {
       if (!formatInput(ctx).markdownInput()) return null
       const tr = handler(state, match, start, end, text)
-      // Around nothing but comments and spaces, delimiters would go and format nothing.
-      return tr && match[0].includes('\ufffc') && !formatsContent(tr)
+      // Around nothing but comments and spaces, or backticks around no text, delimiters would go and format nothing.
+      return tr && match[0].includes('\ufffc') && !formatsContent(tr, end)
         ? null
         : tr
     }
   }
 }
 
-const formatsContent = (tr: Transaction) =>
-  tr.steps.some(
-    (step) =>
-      step instanceof AddMarkStep &&
-      /\S/.test(tr.doc.textBetween(step.from, step.to, '', '\ufffc')),
+// A mark rule deletes the opening delimiter last, so what it formats runs from there to where the caret was.
+function formatsContent(tr: Transaction, caret: number): boolean {
+  const opening = tr.steps.filter((step) => step instanceof ReplaceStep).at(-1)!
+  const code = tr.steps.some(
+    (step) => step instanceof AddMarkStep && step.mark.type.spec.code,
   )
+  return tr.doc
+    .slice(opening.from, tr.mapping.map(caret))
+    .content.content.some((node) =>
+      node.isText ? /\S/.test(node.text!) : !code && !isComment(node),
+    )
+}
 
 const richTextGuard = $prose(
   (ctx) =>

@@ -5,7 +5,11 @@ import type { Ctx } from '@milkdown/kit/ctx'
 import type { Node as ProseNode } from '@milkdown/kit/prose/model'
 import { TextSelection } from '@milkdown/kit/prose/state'
 import { AddMarkStep, RemoveMarkStep } from '@milkdown/kit/prose/transform'
-import { InkKitEditor, type FormatCommand } from '../src/index'
+import {
+  InkKitEditor,
+  type EditorOptions,
+  type FormatCommand,
+} from '../src/index'
 
 async function run(
   callback: (
@@ -14,6 +18,7 @@ async function run(
     root: HTMLElement,
     errors: Error[],
   ) => void | Promise<void>,
+  options: EditorOptions = {},
 ) {
   const root = document.createElement('div')
   document.body.append(root)
@@ -26,7 +31,7 @@ async function run(
       openLink() {},
       error: (error) => errors.push(error),
     },
-    {},
+    options,
   )
   const ctx = ctxOf(editor)
   try {
@@ -478,20 +483,59 @@ test.each(typed)(
     }),
 )
 
-test.each([...typed, ['[', '](/u)', 'link'] as (typeof typed)[number]])(
-  '%s stays as typed where it would format nothing',
-  (open, close) =>
+test.each(['**', '*'])(
+  '%s typed around text that already has the format changes nothing',
+  (delimiter) =>
     run((editor, ctx, _root, errors) => {
-      const line = open === '[' ? 'a <!-- c --> b' : '%%c%% <!-- d -->'
-      load(editor, `${line}\n`)
-      const { text } = editor.textSnapshot()
-      typeAround(editor, ctx, open, close)
-      expect(editor.textSnapshot().text).toBe(open + text + close)
-      expect(editor.snapshot().text.replaceAll('\\', '')).toBe(
-        `${open}${line}${close}\n`,
-      )
+      for (const line of ['a b', 'a[^1] b', 'a %%c%% b', '<!-- c --> b']) {
+        const source = `${delimiter}${line}${delimiter}\r\n\r\n[^1]: Note\r\n`
+        load(editor, source)
+        typeAround(editor, ctx, delimiter, delimiter)
+        expect(editor.snapshot().text).toBe(source)
+      }
       expect(errors).toEqual([])
     }),
+)
+
+const unformatted: Array<[string, string, string]> = [
+  ...typed.map(([open, close]): (typeof unformatted)[number] => [
+    open,
+    close,
+    '%%c%% <!-- d -->',
+  ]),
+  ['[', '](/u)', 'a <!-- c --> b'],
+  ['`', '`', '[^1]'],
+  ['`', '`', '[[Note]] %%c%%'],
+  ['`', '`', '![p](p.png) [^1]'],
+]
+
+const adapters: EditorOptions = {
+  wikiLinks: { open() {} },
+  images: {
+    presentation: () => ({ url: 'blob:p' }),
+    importImage: async () => ({ reference: 'p.png' }),
+    exportImage: async () => ({
+      bytes: new Uint8Array([1]),
+      mimeType: 'image/png',
+    }),
+  },
+}
+
+test.each(unformatted)(
+  '%s and %s around %s stay as typed',
+  (open, close, line) =>
+    run((editor, ctx, _root, errors) => {
+      load(editor, `${line}\n\n[^1]: Note\n`)
+      const [shown] = editor.textSnapshot().text.split('\n')
+      typeAround(editor, ctx, open, close)
+      expect(editor.textSnapshot().text.split('\n')[0]).toBe(
+        open + shown + close,
+      )
+      expect(editor.snapshot().text.replaceAll('\\', '')).toBe(
+        `${open}${line}${close}\n\n[^1]: Note\n`,
+      )
+      expect(errors).toEqual([])
+    }, adapters),
 )
 
 test.each(typed)('%s in a hidden comment does not pair', (open, close) =>
