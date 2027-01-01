@@ -66,7 +66,7 @@ import { followsText, remarkLinkForms, type LinkForm } from './link-form'
 import { isScriptAddress } from './link-safety'
 import { sourceAttribute } from './source'
 import { htmlBreakAt } from './hard-break'
-import { ownStarts } from './source-tree'
+import { ownStarts, taskItemsFromMarkdown } from './source-tree'
 import {
   linkedSyntax,
   wikiLinkComposition,
@@ -138,10 +138,7 @@ import {
   gfmStrikethroughFromMarkdown,
   gfmStrikethroughToMarkdown,
 } from 'mdast-util-gfm-strikethrough'
-import {
-  gfmTaskListItemFromMarkdown,
-  gfmTaskListItemToMarkdown,
-} from 'mdast-util-gfm-task-list-item'
+import { gfmTaskListItemToMarkdown } from 'mdast-util-gfm-task-list-item'
 import { gfmAutolinkLiteral } from 'micromark-extension-gfm-autolink-literal'
 import { gfmStrikethrough } from 'micromark-extension-gfm-strikethrough'
 import { gfmTaskListItem } from 'micromark-extension-gfm-task-list-item'
@@ -560,7 +557,7 @@ function remarkDialect(this: Processor) {
   add('micromarkExtensions', gfmAutolinkLiteral())
   add('micromarkExtensions', gfmTable())
   add('fromMarkdownExtensions', gfmStrikethroughFromMarkdown())
-  add('fromMarkdownExtensions', gfmTaskListItemFromMarkdown())
+  add('fromMarkdownExtensions', taskItemsFromMarkdown())
   add('fromMarkdownExtensions', gfmAutolinkLiteralFromMarkdown())
   add('fromMarkdownExtensions', gfmTableFromMarkdown())
   add('fromMarkdownExtensions', { transforms: [ownStarts] })

@@ -519,6 +519,16 @@ export function retainBoundaryText(
   return raw
 }
 
+// Spaces after a task's box are text, and read the same plain or encoded, so the ones already in the source stay plain.
+export function retainBoxSpaces(text: string, raw: string): string {
+  const kept = /^[ \t]*/.exec(raw)![0]
+  const written = new RegExp(`^${blankToken}+(?=[^ \\t\\r\\n])`).exec(text)
+  const read = written && decodedOffsets(written[0])
+  return read?.decoded.startsWith(kept)
+    ? kept + text.slice(read.offsets[kept.length])
+    : text
+}
+
 const space = (code: number | undefined) =>
   code !== undefined && /\s/.test(String.fromCharCode(code))
 

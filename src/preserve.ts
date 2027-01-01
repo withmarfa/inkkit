@@ -21,6 +21,7 @@ import { Reconstruction } from './preserve-reconstruction'
 import { RegionEdits } from './preserve-regions'
 import { savingDocument } from './plain-brackets'
 import { withGluedAddresses } from './preserve-inline'
+import { withTextBesideBoxes } from './preserve-retain'
 export { decodedOffsets } from './decoded-offsets'
 export { correspondence } from './preserve-alignment'
 export { crossCheck, preservationWork } from './preserve-parse'
@@ -252,11 +253,12 @@ export class Preservation {
         return this.reopens(doc, output, canonical) ? output : undefined
       }
       // An address typed into or out of angle brackets reads as the same link, so the first attempt keeps its source and is refused on reading back; the second writes changed links as the edit left them.
-      // Writing a kept bare address with the edit, because text glued to it would join it, comes last, so it never changes a save the first two attempts make.
+      // Writing a kept bare address with the edit, because text glued to it would join it, and then an edited task's text beside its box, come last, so they never change a save the first two attempts make.
       const output =
         attempt() ??
         this.reconstruction.withLinkEdits(attempt) ??
-        withGluedAddresses(attempt)
+        withGluedAddresses(attempt) ??
+        withTextBesideBoxes(attempt)
       if (output !== undefined) return output
       throw new PreservationRefusal(
         'reopen-mismatch',

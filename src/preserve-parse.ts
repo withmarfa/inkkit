@@ -17,6 +17,24 @@ export function parseDoc(ctx: Ctx, text: string): ProseNode {
   return ctx.get(parserCtx)(text)
 }
 
+// mdast-util-gfm-task-list-item 2.0.1 starts a task's paragraph after its box only when text follows, and starts text on the next line before that line's indent. A hard break straight after the box takes in the space that belongs to the box.
+function startAfterBox(item: SourceNode, source: string): void {
+  const paragraph = item.children?.find((child) => child.type === 'paragraph')
+  const head = paragraph?.children?.[0]
+  const start = head?.position?.start.offset
+  if (typeof item.checked !== 'boolean' || start == null) return
+  const previous = source[start - 1]!
+  const gap =
+    head!.type === 'text' && /[\r\n]/.test(previous)
+      ? /^[ \t>]*/.exec(source.slice(start))![0].length
+      : Number(previous === ']')
+  for (const node of [paragraph!, head!])
+    node.position = {
+      ...node.position!,
+      start: { ...head!.position!.start, offset: start + gap },
+    }
+}
+
 export function parseTree(ctx: Ctx, text: string): Root {
   preservationWork.characters += text.length
   const tree = ctx.get(remarkCtx).parse(text) as Root
@@ -28,6 +46,7 @@ export function parseTree(ctx: Ctx, text: string): Root {
         ...(node.data as object | undefined),
         inkkitLinkForm: linkForm(node, body),
       }
+    if (node.type === 'listItem') startAfterBox(node, body)
     node.children?.forEach(visit)
   }
   visit(tree as unknown as SourceNode)

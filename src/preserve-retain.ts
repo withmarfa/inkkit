@@ -37,25 +37,37 @@ import {
   widensGlued,
   retainText,
   retainBoundaryText,
+  retainBoxSpaces,
   rewrittenAddress,
 } from './preserve-inline'
 import { rowPipes, retainShortRow } from './preserve-table'
 import { retainLiteral, holdsLiteral } from './preserve-literal'
 import { PreservationRefusal } from './preserve-error'
 
-// A break written as trailing spaces takes in spaces or tabs before it, so it keeps that spelling only after other bytes such as `&#x20;`.
+// A break written as trailing spaces takes in spaces or tabs before it, so it keeps that spelling only after other bytes such as `&#x20;`. One that lost a space to a task's box has too few to follow anything else.
 function takesBlanks(
   kept: SourceNode | undefined,
   source: string,
   written: string,
 ): boolean {
-  return (
-    kept?.type === 'break' &&
-    /[ \t]$/.test(written) &&
-    /^[ \t]/.test(
-      source.slice(kept.position?.start.offset, kept.position?.end.offset),
-    )
+  if (kept?.type !== 'break' || !written) return false
+  const raw = source.slice(
+    kept.position?.start.offset,
+    kept.position?.end.offset,
   )
+  return /[ \t]$/.test(written) ? /^[ \t]/.test(raw) : /^ [\r\n]/.test(raw)
+}
+
+let besideBoxes = false
+
+// Text on the line after a task's box can open a block there, where beside the box it cannot.
+export function withTextBesideBoxes<T>(run: () => T): T {
+  besideBoxes = true
+  try {
+    return run()
+  } finally {
+    besideBoxes = false
+  }
 }
 
 export function retainSource(
@@ -522,6 +534,16 @@ export function retainSource(
       )
         retainedSource = renumberItem(retainedSource, source, original, child)
       if (marker) retainedSource = relabel(retainedSource, [0], marker)
+      let gap = source.slice(at, childStart)
+      if (
+        typeof before.checked === 'boolean' &&
+        original.type === 'paragraph'
+      ) {
+        const raw = source.slice(childStart, childEnd)
+        retainedSource = retainBoxSpaces(retainedSource, raw)
+        if (besideBoxes && retainedSource !== raw)
+          gap = gap.replace(/\][ \t]*[\r\n]+[ \t>]*$/, '] ')
+      }
       previous =
         incoming.type !== 'list'
           ? undefined
@@ -533,7 +555,7 @@ export function retainSource(
                   /^[ \t]*/.exec(retainedSource)![0].length,
                 )?.marker ?? '',
             })
-      output += source.slice(at, childStart) + retainedSource
+      output += gap + retainedSource
       at = childEnd
     })
     return output + source.slice(at, end)
