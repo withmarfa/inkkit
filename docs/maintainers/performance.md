@@ -422,25 +422,25 @@ INKKIT_BROWSER_FIXTURE=built INKKIT_SCALING_REPORT=1 node scripts/test-browser.m
 
 | Run and action               | Chromium small | Chromium large | Growth | WebKit small | WebKit large | Growth |
 | ---------------------------- | -------------: | -------------: | -----: | -----------: | -----------: | -----: |
-| Plain, typing and undo       |            8.4 |            5.9 |   0.71 |           15 |           12 |   0.80 |
-| Plain, typing with a query   |           32.4 |           30.3 |   0.94 |           39 |           35 |   0.90 |
-| Plain, select all            |           15.4 |           13.5 |   0.88 |           18 |           15 |   0.83 |
-| Plain, Enter                 |            8.6 |            5.1 |   0.58 |           15 |            9 |   0.60 |
-| Plain, outline               |            8.7 |           11.0 |   1.26 |            7 |           10 |   1.29 |
-| Plain, leave source mode     |           58.4 |           58.1 |   0.99 |           48 |           43 |   0.92 |
-| Display, typing and undo     |            9.1 |            6.8 |   0.74 |           17 |           13 |   0.76 |
-| Display, typing with a query |           34.2 |           32.7 |   0.93 |           42 |           38 |   0.90 |
-| Display, select all          |           16.3 |           14.6 |   0.88 |           20 |           17 |   0.85 |
-| Display, Enter               |            8.9 |            5.8 |   0.63 |           15 |           11 |   0.69 |
-| Display, outline             |            142 |            175 |   1.21 |          120 |          155 |   1.29 |
-| Display, leave source mode   |            194 |            232 |   1.20 |          167 |          204 |   1.22 |
-| Folded, typing and undo      |           11.9 |            8.1 |   0.69 |           17 |           13 |   0.76 |
-| Folded, typing with a query  |           21.9 |           18.2 |   0.83 |           32 |           26 |   0.84 |
-| Folded, select all           |           17.3 |           13.6 |   0.78 |           21 |           17 |   0.81 |
-| Ranges, wrapped code block   |           13.0 |            9.2 |   0.71 |           65 |           27 |   0.42 |
-| Ranges, one long code line   |           54.3 |           54.6 |   1.00 |         1206 |         1240 |   1.03 |
-| Ranges, wrapped code in TXT  |           12.9 |           10.2 |   0.79 |           80 |           37 |   0.45 |
-| Ranges, paragraph in TXT     |           18.4 |           14.8 |   0.80 |          156 |           43 |   0.27 |
+| Plain, typing and undo       |            8.1 |            6.0 |   0.72 |           16 |           11 |   0.73 |
+| Plain, typing with a query   |           31.9 |           29.7 |   0.93 |           39 |           34 |   0.89 |
+| Plain, select all            |           14.9 |           13.1 |   0.88 |           18 |           15 |   0.83 |
+| Plain, Enter                 |            8.6 |            4.9 |   0.56 |           15 |            9 |   0.60 |
+| Plain, outline               |            8.4 |           11.1 |   1.29 |            7 |           10 |   1.43 |
+| Plain, leave source mode     |           54.8 |           54.2 |   0.99 |           45 |           43 |   0.96 |
+| Display, typing and undo     |            8.9 |            6.7 |   0.75 |           17 |           13 |   0.76 |
+| Display, typing with a query |           33.8 |           31.9 |   0.93 |           42 |           38 |   0.90 |
+| Display, select all          |           16.2 |           14.5 |   0.91 |           20 |           16 |   0.80 |
+| Display, Enter               |            9.1 |            5.3 |   0.59 |           15 |           10 |   0.67 |
+| Display, outline             |            138 |            170 |   1.23 |          118 |          155 |   1.31 |
+| Display, leave source mode   |            190 |            229 |   1.21 |          168 |          205 |   1.21 |
+| Folded, typing and undo      |           11.4 |            8.1 |   0.71 |           16 |           13 |   0.81 |
+| Folded, typing with a query  |           21.8 |           17.9 |   0.81 |           31 |           27 |   0.87 |
+| Folded, select all           |           17.8 |           13.3 |   0.75 |           22 |           16 |   0.73 |
+| Ranges, wrapped code block   |           13.0 |            9.0 |   0.69 |           65 |           27 |   0.42 |
+| Ranges, one long code line   |           55.6 |           54.2 |   0.99 |         1220 |         1248 |   1.02 |
+| Ranges, wrapped code in TXT  |           12.7 |           10.3 |   0.79 |           80 |           37 |   0.46 |
+| Ranges, paragraph in TXT     |           18.1 |           14.7 |   0.81 |          156 |           43 |   0.27 |
 
 On GitHub-hosted runners on the same day, ten repeats of each test passed in WebKit on `macos-latest` and in Chromium on `ubuntu-latest`. In WebKit, whose runner changed speed by more than two times during one job, the growth stayed between 0.47 and 1.07 for the edits, 0.69 and 1.65 for the two parsing actions, and 0.24 and 1.16 for the ranges. The long code line took 2.6 to 4.7 s for each round and size there, against 1.2 s on the Mac mini.
 

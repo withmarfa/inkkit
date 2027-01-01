@@ -180,8 +180,8 @@ function actions(mode: Mode): Record<string, Action> {
   if (mode === 'folded') return edits
   return {
     ...edits,
-    enter: { prepare: find(target, ''), sample: enter, rounds: 5, limit: 1.25 },
-    // A plain note is parsed only in part, so a round is short enough for one pause to double it.
+    enter: { prepare: find(target, ''), sample: enter, rounds: 7, limit: 1.25 },
+    // A plain note takes less work, so a round is short enough for one pause to double it.
     headings: {
       prepare: sourceMode,
       sample: headings,
@@ -191,7 +191,7 @@ function actions(mode: Mode): Record<string, Action> {
     sourceToFormatted: {
       prepare: sourceMode,
       sample: sourceToFormatted,
-      rounds: 3,
+      rounds: mode === 'plain' ? 5 : 3,
       limit: 2,
     },
   }
