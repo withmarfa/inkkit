@@ -48,7 +48,7 @@ export function liftQuote(
   return tr
 }
 
-// Backspace after an input rule takes it back; the quote and list handlers would otherwise lift or join the rule's block.
+// Backspace after an input rule takes it back, so this runs before the handlers that would delete beside a hidden comment, or lift or join the rule's block.
 export const undoTypedRule = $prose(() => keymap({ Backspace: undoInputRule }))
 
 // Without this, Backspace at a quote's first block joins it into the block above, or does nothing when the quote opens the document; leave the quote instead. A callout's only block stays while it holds text, since lifting it would remove the title.

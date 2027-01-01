@@ -277,6 +277,8 @@ export function retainText(
   beside: readonly [boolean, boolean] = [false, false],
   // Read only when a line is added, since finding it scans the line.
   readGutters?: () => Gutters,
+  // Read only when a tilde is added, since finding them scans the parent.
+  readStriking?: () => ReadonlySet<number>,
 ): string {
   let found: Gutters | undefined
   const gutters = () => (found ??= readGutters?.())
@@ -324,7 +326,7 @@ export function retainText(
     const canonical = decodedOffsets(written, true)
     if (canonical?.decoded === after) {
       const opening = written.slice(canonical.offsets[lineStart])
-      const marker = /^(?:\d+)?\\[#+.\->)]/.exec(opening)?.[0]
+      const marker = /^(?:(?:\d+)?\\[#+.\->)]|(?:\\~){3})/.exec(opening)?.[0]
       if (
         marker &&
         prefix - lineStart <= decodedOffsets(marker)!.decoded.length
@@ -358,9 +360,9 @@ export function retainText(
           ),
       )
   }
-  const striking = strikingTildes(after)
-  const inserted = after
-    .slice(prefix, after.length - suffix)
+  const added = after.slice(prefix, after.length - suffix)
+  const striking = added.includes('~') ? readStriking?.() : undefined
+  const inserted = added
     .split('')
     .map((character, index) => {
       const at = prefix + index
@@ -368,7 +370,7 @@ export function retainText(
         (character === '%' || character === '=') &&
         (after[at - 1] === character || after[at + 1] === character)
       return delimiter ||
-        striking.has(at) ||
+        striking?.has(at) ||
         /[\\`*_[\]<>]/.test(character) ||
         (inTable && character === '|')
         ? `\\${character}`
@@ -386,9 +388,18 @@ export function retainText(
       )
 }
 
-// GFM reads two runs of one or two tildes around text as a strikethrough, even inside a word.
-function strikingTildes(text: string): Set<number> {
+// GFM reads two runs of one or two tildes as a strikethrough, even inside a word or with other nodes between them.
+export function strikingTildes(
+  own: SourceNode,
+  siblings: readonly SourceNode[],
+): Set<number> {
   const found = new Set<number>()
+  let text = '',
+    start = 0
+  for (const node of siblings) {
+    if (node === own) start = text.length
+    text += node.type === 'text' ? lf(node.value!) : '\ufffc'
+  }
   for (const run of ['~', '~~']) {
     const at = (pattern: string) =>
       [...text.matchAll(new RegExp(pattern, 'g'))].map(({ index }) => index)
@@ -399,7 +410,7 @@ function strikingTildes(text: string): Set<number> {
       ...closing.filter((index) => index > opening[0]!),
     ])
       for (let offset = 0; offset < run.length; offset++)
-        found.add(index + offset)
+        found.add(index + offset - start)
   }
   return found
 }
@@ -438,7 +449,7 @@ export function retainBoundaryText(
   afterBreak = false,
   beforeLineEnding = false,
 ): string {
-  // A new line can turn unchanged punctuation into a block opener.
+  // A new line, or an edit beside it, can turn unchanged punctuation into a block opener.
   if (afterBreak) {
     const opening = /^(?:\d+)?(?:\\.)+/.exec(canonical)?.[0]
     const written = opening ? decodedOffsets(opening) : undefined

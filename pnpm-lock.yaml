@@ -187,9 +187,10 @@ overrides:
   ws: ^8.23.4
 
 patchedDependencies:
+  '@milkdown/prose@7.28.1': 3cda8f9b7796c51d8134bb19cbdc22620863fee40746fa28f9dff1be8c2d828b
   micromark-util-edit-map@1.0.0: 9feef50a436a34f8b764cca1530262afbd2c1d62b3f0a172d77f7f98906af335
   prosemirror-history@1.5.3: 6643af06b68dd16be379cce1cb545b7959492d78fc0bb1284a92f4d9c07196a4
-  prosemirror-transform@1.14.0: 9737f494266a38be83122c35728ce806067e2fe62e3f5442e3af3b69b49f23b8
+  prosemirror-transform@1.14.0: 89f1026e336ddc54eb07fb53db2ca71d825e0547c32f2413628b449208b62f87
   prosemirror-view@1.42.9: f6e06e1a9581ea808786725ff00a89e8031e55ca0853351c0af18518e37d6788
 
 importers:
@@ -3574,7 +3575,7 @@ snapshots:
       '@milkdown/plugin-tooltip': 7.28.1(supports-color@10.2.2)
       '@milkdown/preset-commonmark': 7.28.1(@types/mdast@4.0.4)(micromark-util-types@2.0.3)(micromark@4.0.3(supports-color@10.2.2))(supports-color@10.2.2)
       '@milkdown/preset-gfm': 7.28.1(@types/mdast@4.0.4)(micromark-util-types@2.0.3)(micromark@4.0.3(supports-color@10.2.2))(supports-color@10.2.2)
-      '@milkdown/prose': 7.28.1
+      '@milkdown/prose': 7.28.1(patch_hash=3cda8f9b7796c51d8134bb19cbdc22620863fee40746fa28f9dff1be8c2d828b)
       '@milkdown/transformer': 7.28.1(supports-color@10.2.2)
       '@milkdown/utils': 7.28.1(supports-color@10.2.2)
       '@types/lodash-es': 4.17.12
@@ -3595,7 +3596,7 @@ snapshots:
     dependencies:
       '@milkdown/ctx': 7.28.1
       '@milkdown/exception': 7.28.1
-      '@milkdown/prose': 7.28.1
+      '@milkdown/prose': 7.28.1(patch_hash=3cda8f9b7796c51d8134bb19cbdc22620863fee40746fa28f9dff1be8c2d828b)
       '@milkdown/transformer': 7.28.1(supports-color@10.2.2)
       remark-parse: 11.0.0(supports-color@10.2.2)
       remark-stringify: 11.0.0
@@ -3632,7 +3633,7 @@ snapshots:
       '@milkdown/plugin-upload': 7.28.1(supports-color@10.2.2)
       '@milkdown/preset-commonmark': 7.28.1(@types/mdast@4.0.4)(micromark-util-types@2.0.3)(micromark@4.0.3(supports-color@10.2.2))(supports-color@10.2.2)
       '@milkdown/preset-gfm': 7.28.1(@types/mdast@4.0.4)(micromark-util-types@2.0.3)(micromark@4.0.3(supports-color@10.2.2))(supports-color@10.2.2)
-      '@milkdown/prose': 7.28.1
+      '@milkdown/prose': 7.28.1(patch_hash=3cda8f9b7796c51d8134bb19cbdc22620863fee40746fa28f9dff1be8c2d828b)
       '@milkdown/transformer': 7.28.1(supports-color@10.2.2)
       '@milkdown/utils': 7.28.1(supports-color@10.2.2)
     transitivePeerDependencies:
@@ -3651,7 +3652,7 @@ snapshots:
       '@milkdown/ctx': 7.28.1
       '@milkdown/exception': 7.28.1
       '@milkdown/plugin-diff': 7.28.1(supports-color@10.2.2)
-      '@milkdown/prose': 7.28.1
+      '@milkdown/prose': 7.28.1(patch_hash=3cda8f9b7796c51d8134bb19cbdc22620863fee40746fa28f9dff1be8c2d828b)
       '@milkdown/utils': 7.28.1(supports-color@10.2.2)
     transitivePeerDependencies:
       - supports-color
@@ -3661,7 +3662,7 @@ snapshots:
       '@floating-ui/dom': 1.8.1
       '@milkdown/core': 7.28.1(supports-color@10.2.2)
       '@milkdown/ctx': 7.28.1
-      '@milkdown/prose': 7.28.1
+      '@milkdown/prose': 7.28.1(patch_hash=3cda8f9b7796c51d8134bb19cbdc22620863fee40746fa28f9dff1be8c2d828b)
       '@milkdown/utils': 7.28.1(supports-color@10.2.2)
     transitivePeerDependencies:
       - supports-color
@@ -3670,7 +3671,7 @@ snapshots:
     dependencies:
       '@milkdown/core': 7.28.1(supports-color@10.2.2)
       '@milkdown/ctx': 7.28.1
-      '@milkdown/prose': 7.28.1
+      '@milkdown/prose': 7.28.1(patch_hash=3cda8f9b7796c51d8134bb19cbdc22620863fee40746fa28f9dff1be8c2d828b)
       '@milkdown/utils': 7.28.1(supports-color@10.2.2)
     transitivePeerDependencies:
       - supports-color
@@ -3678,7 +3679,7 @@ snapshots:
   '@milkdown/plugin-cursor@7.28.1(supports-color@10.2.2)':
     dependencies:
       '@milkdown/ctx': 7.28.1
-      '@milkdown/prose': 7.28.1
+      '@milkdown/prose': 7.28.1(patch_hash=3cda8f9b7796c51d8134bb19cbdc22620863fee40746fa28f9dff1be8c2d828b)
       '@milkdown/utils': 7.28.1(supports-color@10.2.2)
       prosemirror-drop-indicator: 0.1.6
     transitivePeerDependencies:
@@ -3688,7 +3689,7 @@ snapshots:
     dependencies:
       '@milkdown/core': 7.28.1(supports-color@10.2.2)
       '@milkdown/ctx': 7.28.1
-      '@milkdown/prose': 7.28.1
+      '@milkdown/prose': 7.28.1(patch_hash=3cda8f9b7796c51d8134bb19cbdc22620863fee40746fa28f9dff1be8c2d828b)
       '@milkdown/transformer': 7.28.1(supports-color@10.2.2)
       '@milkdown/utils': 7.28.1(supports-color@10.2.2)
     transitivePeerDependencies:
@@ -3699,7 +3700,7 @@ snapshots:
       '@milkdown/core': 7.28.1(supports-color@10.2.2)
       '@milkdown/ctx': 7.28.1
       '@milkdown/preset-commonmark': 7.28.1(@types/mdast@4.0.4)(micromark-util-types@2.0.3)(micromark@4.0.3(supports-color@10.2.2))(supports-color@10.2.2)
-      '@milkdown/prose': 7.28.1
+      '@milkdown/prose': 7.28.1(patch_hash=3cda8f9b7796c51d8134bb19cbdc22620863fee40746fa28f9dff1be8c2d828b)
       '@milkdown/transformer': 7.28.1(supports-color@10.2.2)
       '@milkdown/utils': 7.28.1(supports-color@10.2.2)
       micromark-extension-frontmatter: 2.0.0
@@ -3714,7 +3715,7 @@ snapshots:
     dependencies:
       '@milkdown/core': 7.28.1(supports-color@10.2.2)
       '@milkdown/ctx': 7.28.1
-      '@milkdown/prose': 7.28.1
+      '@milkdown/prose': 7.28.1(patch_hash=3cda8f9b7796c51d8134bb19cbdc22620863fee40746fa28f9dff1be8c2d828b)
       '@milkdown/utils': 7.28.1(supports-color@10.2.2)
     transitivePeerDependencies:
       - supports-color
@@ -3722,7 +3723,7 @@ snapshots:
   '@milkdown/plugin-indent@7.28.1(supports-color@10.2.2)':
     dependencies:
       '@milkdown/ctx': 7.28.1
-      '@milkdown/prose': 7.28.1
+      '@milkdown/prose': 7.28.1(patch_hash=3cda8f9b7796c51d8134bb19cbdc22620863fee40746fa28f9dff1be8c2d828b)
       '@milkdown/utils': 7.28.1(supports-color@10.2.2)
     transitivePeerDependencies:
       - supports-color
@@ -3731,7 +3732,7 @@ snapshots:
     dependencies:
       '@milkdown/core': 7.28.1(supports-color@10.2.2)
       '@milkdown/ctx': 7.28.1
-      '@milkdown/prose': 7.28.1
+      '@milkdown/prose': 7.28.1(patch_hash=3cda8f9b7796c51d8134bb19cbdc22620863fee40746fa28f9dff1be8c2d828b)
       '@types/lodash-es': 4.17.12
       lodash-es: 4.18.1
     transitivePeerDependencies:
@@ -3742,7 +3743,7 @@ snapshots:
       '@milkdown/core': 7.28.1(supports-color@10.2.2)
       '@milkdown/ctx': 7.28.1
       '@milkdown/preset-commonmark': 7.28.1(@types/mdast@4.0.4)(micromark-util-types@2.0.3)(micromark@4.0.3(supports-color@10.2.2))(supports-color@10.2.2)
-      '@milkdown/prose': 7.28.1
+      '@milkdown/prose': 7.28.1(patch_hash=3cda8f9b7796c51d8134bb19cbdc22620863fee40746fa28f9dff1be8c2d828b)
       '@milkdown/transformer': 7.28.1(supports-color@10.2.2)
       '@milkdown/utils': 7.28.1(supports-color@10.2.2)
       remark-mdx: 3.1.1(supports-color@10.2.2)
@@ -3757,7 +3758,7 @@ snapshots:
     dependencies:
       '@floating-ui/dom': 1.8.1
       '@milkdown/ctx': 7.28.1
-      '@milkdown/prose': 7.28.1
+      '@milkdown/prose': 7.28.1(patch_hash=3cda8f9b7796c51d8134bb19cbdc22620863fee40746fa28f9dff1be8c2d828b)
       '@milkdown/utils': 7.28.1(supports-color@10.2.2)
       '@types/lodash-es': 4.17.12
       lodash-es: 4.18.1
@@ -3769,7 +3770,7 @@ snapshots:
       '@milkdown/core': 7.28.1(supports-color@10.2.2)
       '@milkdown/ctx': 7.28.1
       '@milkdown/plugin-diff': 7.28.1(supports-color@10.2.2)
-      '@milkdown/prose': 7.28.1
+      '@milkdown/prose': 7.28.1(patch_hash=3cda8f9b7796c51d8134bb19cbdc22620863fee40746fa28f9dff1be8c2d828b)
       '@milkdown/utils': 7.28.1(supports-color@10.2.2)
     transitivePeerDependencies:
       - supports-color
@@ -3778,7 +3779,7 @@ snapshots:
     dependencies:
       '@floating-ui/dom': 1.8.1
       '@milkdown/ctx': 7.28.1
-      '@milkdown/prose': 7.28.1
+      '@milkdown/prose': 7.28.1(patch_hash=3cda8f9b7796c51d8134bb19cbdc22620863fee40746fa28f9dff1be8c2d828b)
       '@milkdown/utils': 7.28.1(supports-color@10.2.2)
       '@types/lodash-es': 4.17.12
       lodash-es: 4.18.1
@@ -3788,7 +3789,7 @@ snapshots:
   '@milkdown/plugin-trailing@7.28.1(supports-color@10.2.2)':
     dependencies:
       '@milkdown/ctx': 7.28.1
-      '@milkdown/prose': 7.28.1
+      '@milkdown/prose': 7.28.1(patch_hash=3cda8f9b7796c51d8134bb19cbdc22620863fee40746fa28f9dff1be8c2d828b)
       '@milkdown/utils': 7.28.1(supports-color@10.2.2)
     transitivePeerDependencies:
       - supports-color
@@ -3798,7 +3799,7 @@ snapshots:
       '@milkdown/core': 7.28.1(supports-color@10.2.2)
       '@milkdown/ctx': 7.28.1
       '@milkdown/exception': 7.28.1
-      '@milkdown/prose': 7.28.1
+      '@milkdown/prose': 7.28.1(patch_hash=3cda8f9b7796c51d8134bb19cbdc22620863fee40746fa28f9dff1be8c2d828b)
       '@milkdown/utils': 7.28.1(supports-color@10.2.2)
     transitivePeerDependencies:
       - supports-color
@@ -3808,7 +3809,7 @@ snapshots:
       '@milkdown/core': 7.28.1(supports-color@10.2.2)
       '@milkdown/ctx': 7.28.1
       '@milkdown/exception': 7.28.1
-      '@milkdown/prose': 7.28.1
+      '@milkdown/prose': 7.28.1(patch_hash=3cda8f9b7796c51d8134bb19cbdc22620863fee40746fa28f9dff1be8c2d828b)
       '@milkdown/transformer': 7.28.1(supports-color@10.2.2)
       '@milkdown/utils': 7.28.1(supports-color@10.2.2)
       mdast-util-from-markdown: 2.1.0(supports-color@10.2.2)
@@ -3830,7 +3831,7 @@ snapshots:
       '@milkdown/ctx': 7.28.1
       '@milkdown/exception': 7.28.1
       '@milkdown/preset-commonmark': 7.28.1(@types/mdast@4.0.4)(micromark-util-types@2.0.3)(micromark@4.0.3(supports-color@10.2.2))(supports-color@10.2.2)
-      '@milkdown/prose': 7.28.1
+      '@milkdown/prose': 7.28.1(patch_hash=3cda8f9b7796c51d8134bb19cbdc22620863fee40746fa28f9dff1be8c2d828b)
       '@milkdown/transformer': 7.28.1(supports-color@10.2.2)
       '@milkdown/utils': 7.28.1(supports-color@10.2.2)
       prosemirror-safari-ime-span: 1.0.4
@@ -3841,7 +3842,7 @@ snapshots:
       - micromark-util-types
       - supports-color
 
-  '@milkdown/prose@7.28.1':
+  '@milkdown/prose@7.28.1(patch_hash=3cda8f9b7796c51d8134bb19cbdc22620863fee40746fa28f9dff1be8c2d828b)':
     dependencies:
       '@milkdown/exception': 7.28.1
       prosemirror-changeset: 2.5.1
@@ -3855,13 +3856,13 @@ snapshots:
       prosemirror-schema-list: 1.6.1
       prosemirror-state: 1.4.4
       prosemirror-tables: 1.8.5
-      prosemirror-transform: 1.14.0(patch_hash=9737f494266a38be83122c35728ce806067e2fe62e3f5442e3af3b69b49f23b8)
+      prosemirror-transform: 1.14.0(patch_hash=89f1026e336ddc54eb07fb53db2ca71d825e0547c32f2413628b449208b62f87)
       prosemirror-view: 1.42.9(patch_hash=f6e06e1a9581ea808786725ff00a89e8031e55ca0853351c0af18518e37d6788)
 
   '@milkdown/transformer@7.28.1(supports-color@10.2.2)':
     dependencies:
       '@milkdown/exception': 7.28.1
-      '@milkdown/prose': 7.28.1
+      '@milkdown/prose': 7.28.1(patch_hash=3cda8f9b7796c51d8134bb19cbdc22620863fee40746fa28f9dff1be8c2d828b)
       mdast-util-phrasing: 4.1.0
       mdast-util-to-markdown: 2.2.2
       remark: 15.0.1(supports-color@10.2.2)
@@ -3874,7 +3875,7 @@ snapshots:
       '@milkdown/core': 7.28.1(supports-color@10.2.2)
       '@milkdown/ctx': 7.28.1
       '@milkdown/exception': 7.28.1
-      '@milkdown/prose': 7.28.1
+      '@milkdown/prose': 7.28.1(patch_hash=3cda8f9b7796c51d8134bb19cbdc22620863fee40746fa28f9dff1be8c2d828b)
       '@milkdown/transformer': 7.28.1(supports-color@10.2.2)
       nanoid: 6.0.2
     transitivePeerDependencies:
@@ -5715,13 +5716,13 @@ snapshots:
 
   prosemirror-changeset@2.5.1:
     dependencies:
-      prosemirror-transform: 1.14.0(patch_hash=9737f494266a38be83122c35728ce806067e2fe62e3f5442e3af3b69b49f23b8)
+      prosemirror-transform: 1.14.0(patch_hash=89f1026e336ddc54eb07fb53db2ca71d825e0547c32f2413628b449208b62f87)
 
   prosemirror-commands@1.7.3:
     dependencies:
       prosemirror-model: 1.26.0
       prosemirror-state: 1.4.4
-      prosemirror-transform: 1.14.0(patch_hash=9737f494266a38be83122c35728ce806067e2fe62e3f5442e3af3b69b49f23b8)
+      prosemirror-transform: 1.14.0(patch_hash=89f1026e336ddc54eb07fb53db2ca71d825e0547c32f2413628b449208b62f87)
 
   prosemirror-drop-indicator@0.1.6:
     dependencies:
@@ -5733,7 +5734,7 @@ snapshots:
   prosemirror-dropcursor@1.8.4:
     dependencies:
       prosemirror-state: 1.4.4
-      prosemirror-transform: 1.14.0(patch_hash=9737f494266a38be83122c35728ce806067e2fe62e3f5442e3af3b69b49f23b8)
+      prosemirror-transform: 1.14.0(patch_hash=89f1026e336ddc54eb07fb53db2ca71d825e0547c32f2413628b449208b62f87)
       prosemirror-view: 1.42.9(patch_hash=f6e06e1a9581ea808786725ff00a89e8031e55ca0853351c0af18518e37d6788)
 
   prosemirror-gapcursor@1.4.1:
@@ -5746,14 +5747,14 @@ snapshots:
   prosemirror-history@1.5.3(patch_hash=6643af06b68dd16be379cce1cb545b7959492d78fc0bb1284a92f4d9c07196a4):
     dependencies:
       prosemirror-state: 1.4.4
-      prosemirror-transform: 1.14.0(patch_hash=9737f494266a38be83122c35728ce806067e2fe62e3f5442e3af3b69b49f23b8)
+      prosemirror-transform: 1.14.0(patch_hash=89f1026e336ddc54eb07fb53db2ca71d825e0547c32f2413628b449208b62f87)
       prosemirror-view: 1.42.9(patch_hash=f6e06e1a9581ea808786725ff00a89e8031e55ca0853351c0af18518e37d6788)
       rope-sequence: 1.3.4
 
   prosemirror-inputrules@1.7.0:
     dependencies:
       prosemirror-state: 1.4.4
-      prosemirror-transform: 1.14.0(patch_hash=9737f494266a38be83122c35728ce806067e2fe62e3f5442e3af3b69b49f23b8)
+      prosemirror-transform: 1.14.0(patch_hash=89f1026e336ddc54eb07fb53db2ca71d825e0547c32f2413628b449208b62f87)
 
   prosemirror-keymap@1.2.3:
     dependencies:
@@ -5773,7 +5774,7 @@ snapshots:
     dependencies:
       prosemirror-model: 1.26.0
       prosemirror-state: 1.4.4
-      prosemirror-transform: 1.14.0(patch_hash=9737f494266a38be83122c35728ce806067e2fe62e3f5442e3af3b69b49f23b8)
+      prosemirror-transform: 1.14.0(patch_hash=89f1026e336ddc54eb07fb53db2ca71d825e0547c32f2413628b449208b62f87)
 
   prosemirror-search@1.1.2:
     dependencies:
@@ -5784,7 +5785,7 @@ snapshots:
   prosemirror-state@1.4.4:
     dependencies:
       prosemirror-model: 1.26.0
-      prosemirror-transform: 1.14.0(patch_hash=9737f494266a38be83122c35728ce806067e2fe62e3f5442e3af3b69b49f23b8)
+      prosemirror-transform: 1.14.0(patch_hash=89f1026e336ddc54eb07fb53db2ca71d825e0547c32f2413628b449208b62f87)
       prosemirror-view: 1.42.9(patch_hash=f6e06e1a9581ea808786725ff00a89e8031e55ca0853351c0af18518e37d6788)
 
   prosemirror-tables@1.8.5:
@@ -5792,10 +5793,10 @@ snapshots:
       prosemirror-keymap: 1.2.3
       prosemirror-model: 1.26.0
       prosemirror-state: 1.4.4
-      prosemirror-transform: 1.14.0(patch_hash=9737f494266a38be83122c35728ce806067e2fe62e3f5442e3af3b69b49f23b8)
+      prosemirror-transform: 1.14.0(patch_hash=89f1026e336ddc54eb07fb53db2ca71d825e0547c32f2413628b449208b62f87)
       prosemirror-view: 1.42.9(patch_hash=f6e06e1a9581ea808786725ff00a89e8031e55ca0853351c0af18518e37d6788)
 
-  prosemirror-transform@1.14.0(patch_hash=9737f494266a38be83122c35728ce806067e2fe62e3f5442e3af3b69b49f23b8):
+  prosemirror-transform@1.14.0(patch_hash=89f1026e336ddc54eb07fb53db2ca71d825e0547c32f2413628b449208b62f87):
     dependencies:
       prosemirror-model: 1.26.0
 
@@ -5803,7 +5804,7 @@ snapshots:
     dependencies:
       prosemirror-model: 1.26.0
       prosemirror-state: 1.4.4
-      prosemirror-transform: 1.14.0(patch_hash=9737f494266a38be83122c35728ce806067e2fe62e3f5442e3af3b69b49f23b8)
+      prosemirror-transform: 1.14.0(patch_hash=89f1026e336ddc54eb07fb53db2ca71d825e0547c32f2413628b449208b62f87)
 
   punycode@2.3.1: {}
 

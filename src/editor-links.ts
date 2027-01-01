@@ -8,6 +8,7 @@ import {
 import type { EditorView } from '@milkdown/kit/prose/view'
 import type { Mark as ProseMark } from '@milkdown/kit/prose/model'
 import { linkSchema } from '@milkdown/kit/preset/commonmark'
+import { replaceMark } from './comments'
 import { serialize } from './dialect'
 import { isSafeLinkTarget } from './link-safety'
 import { normaliseLabel, referenceDefinitions, singleLine } from './references'
@@ -113,12 +114,7 @@ export function setLink(
     if (mark!.attrs.href === destination) return
     const link = type.create({ href: destination, title: mark!.attrs.title })
     view.dispatch(
-      keepStored(
-        state.tr
-          .removeMark(extent.from, extent.to, type)
-          .addMark(extent.from, extent.to, link),
-        link,
-      ),
+      keepStored(replaceMark(state.tr, extent.from, extent.to, link), link),
     )
     return
   }
@@ -126,7 +122,7 @@ export function setLink(
   view.dispatch(
     empty
       ? state.tr.addStoredMark(link)
-      : state.tr.removeMark(from, to, type).addMark(from, to, link),
+      : replaceMark(state.tr, from, to, link),
   )
 }
 
