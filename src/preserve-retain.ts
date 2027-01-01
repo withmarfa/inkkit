@@ -38,6 +38,7 @@ import {
   retainText,
   retainBoundaryText,
   rewrittenAddress,
+  strikingTildes,
 } from './preserve-inline'
 import { rowPipes, retainShortRow } from './preserve-table'
 import { retainLiteral, holdsLiteral } from './preserve-literal'
@@ -70,6 +71,7 @@ export function retainSource(
   joined: readonly SourceNode[] = [],
   reorder?: Reorder,
   afterBreak = false,
+  siblings: readonly SourceNode[] = [after],
 ): string {
   after = authoredNesting(before, after)
   if (literals.has(after))
@@ -338,6 +340,7 @@ export function retainSource(
           canonical.slice(newStart, newEnd),
           beside,
           () => [gutterAt(source, start), gutterAt(canonical, newStart)],
+          () => strikingTildes(after, siblings),
         ),
         lineEnding,
       ),
@@ -488,6 +491,7 @@ export function retainSource(
                 joined,
                 reorder,
                 after.children![index - 1]?.type === 'break',
+                after.children,
               )
       if (
         before.type === 'tableRow' &&

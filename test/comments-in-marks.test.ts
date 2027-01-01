@@ -3,6 +3,7 @@ import { expect, test, vi } from 'vitest'
 import { editorViewCtx } from '@milkdown/kit/core'
 import type { Ctx } from '@milkdown/kit/ctx'
 import type { Node as ProseNode } from '@milkdown/kit/prose/model'
+import { TextSelection } from '@milkdown/kit/prose/state'
 import { AddMarkStep } from '@milkdown/kit/prose/transform'
 import { InkKitEditor, type FormatCommand } from '../src/index'
 
@@ -263,3 +264,42 @@ test('undoing and redoing a removal around a comment takes the same work each ti
     expect(calls[0]).toBeGreaterThan(0)
     expect(new Set(calls).size).toBe(1)
   }))
+
+let generation = 1
+const load = (editor: InkKitEditor, text: string) =>
+  editor.loadDocument({ ...input, generation: ++generation, text })
+
+function typeAround(
+  editor: InkKitEditor,
+  ctx: Ctx,
+  open: string,
+  close: string,
+) {
+  const view = ctx.get(editorViewCtx)
+  const type = (text: string, at: number) => {
+    view.dispatch(
+      view.state.tr.setSelection(TextSelection.create(view.state.doc, at)),
+    )
+    for (const character of text)
+      expect(editor.insertText(character, generation)).toBe(true)
+  }
+  type(open, 1)
+  type(close, 1 + view.state.doc.firstChild!.content.size)
+}
+
+test.each(['a <!-- c --> b', 'a[^1] b', 'a **b** c'])(
+  'tildes typed at the end and then the start of %s stay as typed',
+  (line) =>
+    run((editor, ctx, _root, errors) => {
+      const source = `${line}\r\n\r\n[^1]: Note\r\n`
+      load(editor, source)
+      const { text } = editor.textSnapshot()
+      typeAround(editor, ctx, '', '~~')
+      typeAround(editor, ctx, '~~', '')
+      const saved = source.replace(line, `\\~\\~${line}\\~\\~`)
+      expect(editor.snapshot().text).toBe(saved)
+      load(editor, saved)
+      expect(editor.textSnapshot().text).toBe(`~~${text.replace('\n', '~~\n')}`)
+      expect(errors).toEqual([])
+    }),
+)
