@@ -98,46 +98,88 @@ for (const mode of ['formatted', 'txt'] as const)
     })
   }
 
-// Milliseconds allowed for 150,000 characters; WebKit measures a range's rects over the whole line (about 30 ms for each of the long code line's 185 probes). The bounds leave room for a slower runner and stay far below the minutes the walk over every code point took in Chromium.
 const large = [
-  ['formatted', 'a wrapped code block', { chromium: 1500, webkit: 3000 }],
-  ['formatted', 'one long code line', { chromium: 1500, webkit: 20_000 }],
-  ['txt', 'a wrapped code block', { chromium: 1500, webkit: 3000 }],
-  ['txt', 'one long wrapped paragraph', { chromium: 1500, webkit: 3000 }],
+  ['formatted', 'a wrapped code block'],
+  ['formatted', 'one long code line'],
+  ['txt', 'a wrapped code block'],
+  ['txt', 'one long wrapped paragraph'],
 ] as const
 
-for (const [mode, name, bound] of large) {
-  test(`visibleTextRanges on 150,000 characters in ${name} stays fast (${mode}) @native-search`, async ({
+const lines = { small: 125, large: 500 }
+
+// The viewport decides how many rects one call needs: 180 to 1,500 here. A test of every code point needs 9,000 in the small document, and stopping it there saves minutes in WebKit.
+const rectLimit = 3000
+
+for (const [mode, name] of large) {
+  test(`visibleTextRanges does not measure every code point of ${name} (${mode}) @native-search`, async ({
     page,
     browserName,
     openFixture,
   }) => {
     test.setTimeout(120_000)
     await openFixture('native-search')
-    await page.evaluate(
-      ([text, mode]) =>
-        window.inkkitPlayground.replaceDocument(
-          text!,
-          mode === 'txt' ? 'txt' : 'md',
-        ),
-      [documents[name](1800), mode],
-    )
-    await scrollToMiddle(page)
-    const snapshot = (await operation(page, 'textSnapshot')) as TextSnapshot
-    expect(snapshot.text.length).toBeGreaterThan(100_000)
-    const started = Date.now()
-    const visible = (await operation(page, 'visibleTextRanges', {
-      snapshotId: snapshot.snapshotId,
-    })) as { from: number; to: number }[]
-    const elapsed = Date.now() - started
+    const samples = { small: [] as number[], large: [] as number[] }
+    const rects = { small: 0, large: 0 }
+    for (let round = 0; round < 3; round++)
+      for (const size of ['small', 'large'] as const) {
+        await page.evaluate(
+          ([text, mode]) =>
+            window.inkkitPlayground.replaceDocument(
+              text!,
+              mode === 'txt' ? 'txt' : 'md',
+            ),
+          [documents[name](lines[size]), mode],
+        )
+        await scrollToMiddle(page)
+        const snapshot = (await operation(page, 'textSnapshot')) as TextSnapshot
+        const { visible, calls, elapsed } = await page.evaluate(
+          async ({ snapshotId, times, rectLimit }) => {
+            const { getClientRects } = Range.prototype
+            let calls = 0
+            Range.prototype.getClientRects = function () {
+              if (++calls > rectLimit * times)
+                throw Error(`visibleTextRanges took over ${rectLimit} rects`)
+              return getClientRects.call(this)
+            }
+            try {
+              let visible: unknown
+              const start = performance.now()
+              for (let i = 0; i < times; i++)
+                visible = await window.inkkitPlayground.operation(
+                  'visibleTextRanges',
+                  { snapshotId },
+                )
+              const elapsed = performance.now() - start
+              return {
+                visible: visible as { from: number; to: number }[],
+                calls: calls / times,
+                elapsed,
+              }
+            } finally {
+              Range.prototype.getClientRects = getClientRects
+            }
+          },
+          {
+            snapshotId: snapshot.snapshotId,
+            times: lines.large / lines[size],
+            rectLimit,
+          },
+        )
+        const covered = visible.reduce(
+          (sum, { from, to }) => sum + to - from,
+          0,
+        )
+        expect(covered).toBeGreaterThan(0)
+        expect(covered).toBeLessThan(snapshot.text.length / 4)
+        samples[size].push(Math.round(elapsed * 10) / 10)
+        rects[size] = calls
+      }
     console.log(
-      `visibleTextRanges (${browserName}, ${mode}, ${name}): ${elapsed} ms`,
+      `visibleTextRanges (${browserName}, ${mode}, ${name}): ${JSON.stringify({ rects, samples })}`,
     )
-    expect(visible.length).toBeGreaterThan(0)
-    const covered = visible.reduce((sum, { from, to }) => sum + to - from, 0)
-    expect(covered).toBeLessThan(snapshot.text.length / 4)
-    expect(elapsed).toBeLessThan(
-      bound[browserName === 'webkit' ? 'webkit' : 'chromium'],
+    // The large document is measured once for every four times the small one, so linear work takes both equally long and quadratic work takes the large one four times as long.
+    expect(Math.min(...samples.large)).toBeLessThan(
+      2 * Math.min(...samples.small),
     )
   })
 }
