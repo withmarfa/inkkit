@@ -12,6 +12,7 @@ import {
   parentKey,
   renumberItem,
   authoredMarker,
+  contentStart,
 } from './preserve-list'
 import { type LoadedSource } from './preserve-source'
 import { type DefinitionContext } from './preserve-context'
@@ -344,7 +345,7 @@ export class LocalEdits {
     source: string,
   ): string | undefined {
     const start = ast.position!.start.offset!
-    const content = ast.children?.[0]?.position?.start.offset
+    const content = contentStart(ast, source)
     if (content == null || !text.startsWith(source.slice(start, content)))
       return undefined
     // An item with nothing on its first line has a different content column.

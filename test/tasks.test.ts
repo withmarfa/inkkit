@@ -360,6 +360,18 @@ test.each<[string, string, (session: Session) => unknown, string]>([
     '1. eggs\n2. [ ]\n   **buy** milk\n',
   ],
   [
+    'moving a task numbered with a tab from 10 to 9',
+    '9.\t[x] Order *food*\n10.\t[ ] Call Anna\n    - ring at noon\n    * ask about __rent__\n',
+    ({ editor, caret }) => (caret('Anna'), editor.moveBlock('up')),
+    '9.\t[ ] Call Anna\n    - ring at noon\n    * ask about __rent__\n10.\t[x] Order *food*\n',
+  ],
+  [
+    'moving a formatted task numbered with a tab from 9 to 10',
+    '9.\t[ ] **Call** Anna\n    see __notes__\n10.\tPay\n',
+    ({ editor, caret }) => (caret('Anna'), editor.moveBlock('down')),
+    '9.\tPay\n10.\t[ ] **Call** Anna\n    see __notes__\n',
+  ],
+  [
     'splitting a task with unindented text on the next line',
     '- [ ]\n**buy** milk\n  - oat\n',
     ({ caret, key, type }) => (caret('milk'), key('Enter'), type('tea')),

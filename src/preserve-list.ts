@@ -59,7 +59,10 @@ export function reorderedWithin(node: SourceNode, reorder?: Reorder): boolean {
 }
 
 // A task's first child starts after its box, which can be on the line below; its content column is the box's.
-function contentStart(node: SourceNode, text: string): number | undefined {
+export function contentStart(
+  node: SourceNode,
+  text: string,
+): number | undefined {
   const start = node.position?.start.offset
   return node.type === 'listItem' &&
     typeof node.checked === 'boolean' &&
@@ -67,6 +70,13 @@ function contentStart(node: SourceNode, text: string): number | undefined {
     ? text.indexOf('[', start)
     : node.children?.[0]?.position?.start.offset
 }
+
+// A tab after a marker reaches to the next multiple of four columns.
+const columns = (text: string): number =>
+  [...text].reduce(
+    (at, character) => at + (character === '\t' ? 4 - (at % 4) : 1),
+    0,
+  )
 
 /** Lines indented to the item's content move with it when the number's width changes. */
 export function renumberItem(
@@ -84,11 +94,14 @@ export function renumberItem(
   const content = contentStart(original, source)
   const lines = text.split(/(?<=\n)/)
   const prefix = source.slice(source.lastIndexOf('\n', start - 1) + 1, start)
-  const indent = content == null ? -1 : content - start
   const first = lines[0]!
-  if (indent < 0 || first.slice(0, indent).includes('\n')) return text
-  const from = prefix + ' '.repeat(indent)
-  const to = prefix + ' '.repeat(indent + number.length - own.length)
+  if (content == null) return text
+  const marker = first.slice(0, content - start)
+  if (marker.includes('\n')) return text
+  const gutter = (marker: string) =>
+    prefix + ' '.repeat(columns(prefix + marker) - columns(prefix))
+  const from = gutter(marker)
+  const to = gutter(number + marker.slice(own.length))
   return [
     number + first.slice(own.length),
     ...lines
