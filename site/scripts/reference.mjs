@@ -350,9 +350,10 @@ function typesPage(entries) {
 const tokenGroups = [
   {
     title: 'Colors',
-    about: 'The text, background and accent. Most other colors follow these.',
+    about:
+      'The text, background and accent, which most other colors follow, and the background of highlighted text.',
     match:
-      /^--inkkit-(accent-color|text-color|muted-color|background-color|rule-color|color-scheme)$/,
+      /^--inkkit-(accent-color|text-color|muted-color|background-color|rule-color|color-scheme|highlight-background)$/,
   },
   {
     title: 'Text and fonts',
