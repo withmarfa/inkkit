@@ -5,6 +5,7 @@ import type { Ctx } from '@milkdown/kit/ctx'
 import type { Node as ProseNode } from '@milkdown/kit/prose/model'
 import type { Root } from 'mdast'
 import { serialize } from './dialect'
+import { decodedOffsets } from './decoded-offsets'
 import { linkForm } from './link-form'
 import { type SourceNode } from './preserve-types'
 import { lf, form } from './preserve-shape'
@@ -17,6 +18,18 @@ export function parseDoc(ctx: Ctx, text: string): ProseNode {
   return ctx.get(parserCtx)(text)
 }
 
+// A line's text leaves out the quote markers and indentation before it, but not a `>` indented too far to mark a quote.
+function gutterWidth(raw: string, text: string): number {
+  const line = decodedOffsets(raw.split(/[ \t]*[\r\n]/)[0]!)!.decoded
+  let width = 0
+  while (
+    /[ \t>]/.test(line[width] ?? '') &&
+    !text.startsWith(line.slice(width))
+  )
+    width++
+  return width
+}
+
 // mdast-util-gfm-task-list-item 2.0.1 starts a task's paragraph after its box only when text follows, and starts text on the next line before that line's indent. A hard break straight after the box takes in the space that belongs to the box.
 function startAfterBox(item: SourceNode, source: string): void {
   const paragraph = item.children?.find((child) => child.type === 'paragraph')
@@ -26,7 +39,10 @@ function startAfterBox(item: SourceNode, source: string): void {
   const previous = source[start - 1]!
   const gap =
     head!.type === 'text' && /[\r\n]/.test(previous)
-      ? /^[ \t>]*/.exec(source.slice(start))![0].length
+      ? gutterWidth(
+          source.slice(start, head!.position!.end.offset),
+          head!.value!,
+        )
       : Number(previous === ']')
   for (const node of [paragraph!, head!])
     node.position = {

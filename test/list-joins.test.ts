@@ -1,4 +1,5 @@
 import { ctxOf } from './editor-access'
+import { edit } from './edit-source'
 import { expect, test } from 'vitest'
 import { editorViewCtx, parserCtx } from '@milkdown/kit/core'
 import { undo } from '@milkdown/kit/prose/history'
@@ -230,3 +231,18 @@ test('Backspace in an empty first item puts the caret at the end of the line abo
     reopens()
   })
 })
+
+test.each([
+  '1. a\n2. b\n\npara\n\n1. c\n2. d\n',
+  '1. a\r\n2. b\r\n\r\npara\r\n\r\n5) c\r\n',
+])(
+  'undoing the deletion between two numbered lists keeps the number the second starts from: %j',
+  async (source) => {
+    const joined = await edit(source, ({ editor, key }) => {
+      editor.find('para')
+      key('Backspace')
+      key('Backspace')
+    })
+    expect(joined).toMatch(/2\. b\r?\n\d\. c/)
+  },
+)

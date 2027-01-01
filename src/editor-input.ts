@@ -15,6 +15,7 @@ import {
 } from '@milkdown/kit/prose/state'
 import { Mapping, liftTarget } from '@milkdown/kit/prose/transform'
 import { splitBlock } from '@milkdown/kit/prose/commands'
+import { isHistoryTransaction } from '@milkdown/kit/prose/history'
 import { undoInputRule } from '@milkdown/kit/prose/inputrules'
 import { keymap } from '@milkdown/kit/prose/keymap'
 import { liftListItem, splitListItem } from '@milkdown/kit/prose/schema-list'
@@ -525,7 +526,11 @@ export const movedListItems = $prose(
     new Plugin({
       key: new PluginKey('movedListItems'),
       appendTransaction(transactions, oldState, newState) {
-        if (!transactions.some((tr) => tr.docChanged)) return null
+        if (
+          transactions.some(isHistoryTransaction) ||
+          !transactions.some((tr) => tr.docChanged)
+        )
+          return null
         const {
           bullet_list: bullet,
           ordered_list: ordered,

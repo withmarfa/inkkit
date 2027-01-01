@@ -59,18 +59,6 @@ function takesBlanks(
   return /[ \t]$/.test(written) ? /^[ \t]/.test(raw) : /^ [\r\n]/.test(raw)
 }
 
-let besideBoxes = false
-
-// Text on the line after a task's box can open a block there, where beside the box it cannot.
-export function withTextBesideBoxes<T>(run: () => T): T {
-  besideBoxes = true
-  try {
-    return run()
-  } finally {
-    besideBoxes = false
-  }
-}
-
 const blockOpener =
   /^(?:>|`{3}|~{3}|(?:#{1,6}|[*+-]|-{3,}|\d{1,9}[.)])(?:[ \t\r\n]|$))/
 
@@ -544,16 +532,11 @@ export function retainSource(
       )
         retainedSource = renumberItem(retainedSource, source, original, child)
       if (marker) retainedSource = relabel(retainedSource, [0], marker)
-      let gap = source.slice(at, childStart)
-      if (
-        typeof before.checked === 'boolean' &&
-        original.type === 'paragraph'
-      ) {
-        const raw = source.slice(childStart, childEnd)
-        retainedSource = retainBoxSpaces(retainedSource, raw)
-        if (besideBoxes && retainedSource !== raw)
-          gap = gap.replace(/\][ \t]*[\r\n]+[ \t>]*$/, '] ')
-      }
+      if (typeof before.checked === 'boolean' && original.type === 'paragraph')
+        retainedSource = retainBoxSpaces(
+          retainedSource,
+          source.slice(childStart, childEnd),
+        )
       previous =
         incoming.type !== 'list'
           ? undefined
@@ -565,7 +548,7 @@ export function retainSource(
                   /^[ \t]*/.exec(retainedSource)![0].length,
                 )?.marker ?? '',
             })
-      output += gap + retainedSource
+      output += source.slice(at, childStart) + retainedSource
       at = childEnd
     })
     return output + source.slice(at, end)

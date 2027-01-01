@@ -57,7 +57,7 @@ import {
   exitTable,
 } from '@milkdown/kit/preset/gfm'
 import { Plugin, PluginKey, TextSelection } from '@milkdown/kit/prose/state'
-import { closeHistory } from '@milkdown/kit/prose/history'
+import { closeHistory, isHistoryTransaction } from '@milkdown/kit/prose/history'
 import { $node, $prose, $remark } from '@milkdown/kit/utils'
 import { keymap } from '@milkdown/kit/prose/keymap'
 import { autolinkLiterals } from './autolink'
@@ -733,7 +733,12 @@ const breaksWithoutMarks = $prose(
     new Plugin({
       key: new PluginKey('inkkitBreaksWithoutMarks'),
       appendTransaction(transactions, oldState, newState) {
-        if (!transactions.some((tr) => tr.docChanged)) return null
+        // Undo and Redo restore an accepted document, and a change added to one shifts the steps left to undo.
+        if (
+          transactions.some(isHistoryTransaction) ||
+          !transactions.some((tr) => tr.docChanged)
+        )
+          return null
         const start = oldState.doc.content.findDiffStart(newState.doc.content)
         if (start == null) return null
         const end = oldState.doc.content.findDiffEnd(newState.doc.content)!.b

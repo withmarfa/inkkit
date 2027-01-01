@@ -478,17 +478,17 @@ export function retainBoundaryText(
             /^(?:[ \t]*>)*/.exec(value)?.[0] ?? ''
           const prefix = gutter(line)
           const canonicalPrefix = gutter(canonicalLine)
-          if (
-            prefix.replace(/[ \t]/g, '') !==
+          const marked =
+            prefix.replace(/[ \t]/g, '') ===
             canonicalPrefix.replace(/[ \t]/g, '')
-          )
-            return line
-          const canonicalBody = canonicalLine.slice(canonicalPrefix.length)
+          // Text that starts on the line after a task's box can open with a literal `>`.
+          if (!marked && index > 0) return line
+          const from = marked ? prefix.length : 0
           return (
-            prefix +
+            line.slice(0, from) +
             retainBoundaryText(
-              line.slice(prefix.length),
-              canonicalBody,
+              line.slice(from),
+              canonicalLine.slice(marked ? canonicalPrefix.length : 0),
               false,
               index < lines.length - 1,
             )

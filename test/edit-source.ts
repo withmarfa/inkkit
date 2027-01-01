@@ -96,10 +96,11 @@ export async function edit(
     expect(errors).toEqual([])
     const saved = editor.snapshot().text
     expect(editor.snapshot().dirty).toBe(saved !== source)
-    for (let step = 0; step < 12 && editor.snapshot().text !== source; step++)
-      editor.undo(1)
+    while (editor.undo(1));
     expect(editor.snapshot().text).toBe(source)
     expect(editor.snapshot().dirty).toBe(false)
+    while (editor.snapshot().text !== saved && editor.redo(1));
+    expect(editor.snapshot().text).toBe(saved)
     editor.loadDocument({
       documentId: 'note',
       generation: 2,

@@ -73,7 +73,7 @@ export class LocalEdits {
       if (
         !node ||
         node === before ||
-        (node.eq(before!) && !this.movement.carries(node))
+        (node.eq(before!) && !this.movement.carries(node, before))
       ) {
         if (run.length > 1 && !this.pairedInPlace(doc, run)) return undefined
         run = []
@@ -252,7 +252,7 @@ export class LocalEdits {
       const original = before.child(at)
       if (
         item === original ||
-        (item.eq(original) && !this.movement.carries(item))
+        (item.eq(original) && !this.movement.carries(item, original))
       )
         continue
       const moved = carried?.get(at)

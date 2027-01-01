@@ -336,18 +336,57 @@ test.each<[string, string, (session: Session) => unknown, string]>([
     '- [ ]\r\n  buy milks\r\n',
   ],
   [
-    'deleting everything on an unindented line after the box',
-    '- [x]\n**buy**\n- [ ]\n  eggs\n',
-    ({ editor, key }) => (editor.find('buy'), key('Backspace')),
-    '- [x] <br />\n- [ ]\n  eggs\n',
+    'typing a letter before a literal >',
+    '- [ ]\n      > buy milk\n',
+    ({ caret, type }) => (caret('milk'), type('s')),
+    '- [ ]\n      > buy milks\n',
   ],
-])('%s at the start of a task keeps its box', async (_, source, run, saved) => {
-  expect(
-    await edit(source, async (session) => {
-      await run(session)
-    }),
-  ).toBe(saved)
-})
+  [
+    'deleting up to a line ending after a literal >',
+    '- [ ]\n      > buy\n  milk\n',
+    ({ editor, key }) => (editor.find('buy'), key('Backspace')),
+    '- [ ]\n      >&#x20;\n  milk\n',
+  ],
+  [
+    'moving a numbered task down',
+    '9. [ ] **buy** milk\n   see __notes__\n   * one\n10. [ ] eggs\n',
+    ({ editor, caret }) => (caret('buy'), editor.moveBlock('down')),
+    '9. [ ] eggs\n10. [ ] **buy** milk\n    see __notes__\n    * one\n',
+  ],
+  [
+    'moving a numbered task with its text on the next line down',
+    '1. [ ]\n   **buy** milk\n2. eggs\n',
+    ({ editor, caret }) => (caret('buy'), editor.moveBlock('down')),
+    '1. eggs\n2. [ ]\n   **buy** milk\n',
+  ],
+  [
+    'splitting a task with unindented text on the next line',
+    '- [ ]\n**buy** milk\n  - oat\n',
+    ({ caret, key, type }) => (caret('milk'), key('Enter'), type('tea')),
+    '- [ ]\n**buy** milk\n- [ ] tea\n  - oat\n',
+  ],
+  [
+    'splitting a CRLF task with its text indented on the next line',
+    '- [ ] \r\n    buy milk\r\n  * oat __x__\r\n',
+    ({ caret, key, type }) => (caret('milk'), key('Enter'), type('tea')),
+    '- [ ] \r\n    buy milk\r\n- [ ] tea\r\n  * oat __x__\r\n',
+  ],
+  [
+    'indenting an item under a task with unindented text on the next line',
+    '- [ ]\nbuy milk\n- eggs\n',
+    ({ caret, key }) => (caret('eggs'), key('Tab')),
+    '- [ ]\nbuy milk\n  - eggs\n',
+  ],
+])(
+  '%s keeps the rest of the task list as written',
+  async (_, source, run, saved) => {
+    expect(
+      await edit(source, async (session) => {
+        await run(session)
+      }),
+    ).toBe(saved)
+  },
+)
 
 test('a footnote before a hard break whose spaces include the one after the box keeps the break', () =>
   open('- [ ]  \n  buy milk\n', (editor) => {
