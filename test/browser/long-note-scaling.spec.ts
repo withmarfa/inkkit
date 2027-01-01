@@ -164,9 +164,11 @@ const sourceMode = (page: Page, times: number): Promise<Timings> =>
           }),
         )
       }
-      for (let i = 0; i < times; i++) {
+      for (let i = 0; i < 3 * times; i++) {
         sourceKey('x')
         await timed('headings', () => api.operation('headings', {}))
+      }
+      for (let i = 0; i < times; i++) {
         sourceKey('y')
         await timed('sourceToFormatted', () =>
           api.operation('editingMode', { mode: 'formatted' }),
@@ -218,10 +220,10 @@ for (const mode of ['plain', 'display', 'folded'] as const) {
       console.log(
         `${mode} ${test.info().project.name} ${JSON.stringify({ growth, samples })}`,
       )
-    // Whole-note parsing costs the large note up to 1.3 times as much with nothing wrong, and the edits under 1.
+    // With nothing wrong, parsing the whole note comes to about 1.3 and the edits to under 1.
     for (const [name, ratio] of Object.entries(growth))
       expect(ratio, `${name}: ${JSON.stringify(samples[name])}`).toBeLessThan(
-        name === 'headings' || name === 'sourceToFormatted' ? 2 : 1.5,
+        name === 'headings' || name === 'sourceToFormatted' ? 2 : 1.25,
       )
   })
 }
