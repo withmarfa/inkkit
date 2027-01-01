@@ -193,7 +193,7 @@ index 9589445039869049faf78a8c69455175d84edf02..0c5c6988ad27b19e47f34c6f657068a6
      let toRemove = null
      if (mark instanceof MarkType) {
 diff --git a/src/mark_step.ts b/src/mark_step.ts
-index 0bceeb50d56390b591ea46543380989bd5afc38d..48cd2b7c0e1a931f004a8c33feaa02921d6fac77 100644
+index 0bceeb50d56390b591ea46543380989bd5afc38d..f95677348e5738fa1cc5099b0aa2c6888de26aab 100644
 --- a/src/mark_step.ts
 +++ b/src/mark_step.ts
 @@ -31,7 +31,8 @@ export class AddMarkStep extends Step {
@@ -232,14 +232,14 @@ index 0bceeb50d56390b591ea46543380989bd5afc38d..48cd2b7c0e1a931f004a8c33feaa0292
  
    invert(doc: Node): Step {
 -    let steps: (AddMarkStep | RemoveMarkStep)[] = []
++    // Each step is inverted in the document it applied to. Inverted in `doc`, steps
++    // over the same text would each restore it, and multiply with each undo and redo.
 +    let inverted: Step[] = []
      for (let step of this.steps) {
 -      let inv = step.invert(doc)
 +      inverted.push(step.invert(doc))
 +      doc = step.apply(doc).doc!
 +    }
-+    // The last step is undone first. In any other order, steps over the same text
-+    // would each restore it, and multiply with each undo and redo.
 +    let steps: (AddMarkStep | RemoveMarkStep)[] = []
 +    for (let inv of inverted.reverse()) {
        if (inv instanceof MarkSetStep) inv.steps.forEach(s => steps.push(s))
