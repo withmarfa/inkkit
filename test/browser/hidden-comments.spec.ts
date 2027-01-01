@@ -89,6 +89,34 @@ for (const [source, offset, key, expected] of beside)
     await expect.poll(() => saved(page)).toBe(source)
   })
 
+for (const [open_, close, formatted] of [
+  ['**', '**', '**one** <!-- c --> **two**\n'],
+  ['~~', '~~', '~~one~~ <!-- c --> ~~two~~\n'],
+  ['`', '`', '`one `<!-- c -->` two`\n'],
+  ['<u>', '</u>', '<u>one</u> <!-- c --> <u>two</u>\n'],
+] as const)
+  test(`${open_} typed around a hidden comment formats the text, and Backspace gives it back`, async ({
+    page,
+    openFixture,
+  }) => {
+    await openFixture()
+    const source = 'one <!-- c --> two\n'
+    await open(page, source)
+    await select(page, 0)
+    await page.keyboard.type(open_)
+    await select(page, `${open_}one  two`.length)
+    await page.keyboard.type(close)
+    await expectSaved(page, formatted)
+    await press(page, ['Backspace'])
+    await expect
+      .poll(async () => (await saved(page))?.replaceAll('\\', ''))
+      .toBe(`${open_}one <!-- c --> two${close}\n`)
+    await expect(async () => {
+      await press(page, ['ControlOrMeta+z'])
+      expect(await saved(page)).toBe(source)
+    }).toPass()
+  })
+
 test('repeated Backspace passes a hidden comment and keeps it', async ({
   page,
   openFixture,
