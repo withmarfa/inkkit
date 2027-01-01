@@ -13,7 +13,7 @@ async function run(
     ctx: Ctx,
     root: HTMLElement,
     errors: Error[],
-  ) => void,
+  ) => void | Promise<void>,
 ) {
   const root = document.createElement('div')
   document.body.append(root)
@@ -30,7 +30,7 @@ async function run(
   )
   const ctx = ctxOf(editor)
   try {
-    callback(editor, ctx, root, errors)
+    await callback(editor, ctx, root, errors)
   } finally {
     await editor.destroy()
     root.remove()
@@ -160,11 +160,15 @@ for (const [key, saved] of [
       expect(marks).toEqual([['strong'], ['strong']])
     }))
 
-function format(editor: InkKitEditor, command: FormatCommand, text: string) {
+function select(editor: InkKitEditor, text: string) {
   const { snapshotId, text: shown } = editor.textSnapshot()
   const from = shown.indexOf(text)
   expect(from).toBeGreaterThanOrEqual(0)
   editor.selectTextRange({ snapshotId, from, to: from + text.length })
+}
+
+function format(editor: InkKitEditor, command: FormatCommand, text: string) {
+  select(editor, text)
   expect(editor.format(command)).toBe(true)
 }
 
@@ -265,10 +269,6 @@ test('undoing and redoing a removal around a comment takes the same work each ti
     expect(new Set(calls).size).toBe(1)
   }))
 
-let generation = 1
-const load = (editor: InkKitEditor, text: string) =>
-  editor.loadDocument({ ...input, generation: ++generation, text })
-
 // A space at the end of formatted text is saved, and reopens, outside it.
 function words(ctx: Ctx): string[] {
   const found: string[] = []
@@ -281,6 +281,73 @@ function words(ctx: Ctx): string[] {
   })
   return found
 }
+
+const relink = (editor: InkKitEditor) =>
+  editor.format('link', { destination: '/v' })
+const pasteAddress = (editor: InkKitEditor) =>
+  editor.paste({ text: 'https://x.test' })
+
+const addresses: Array<
+  [string, (editor: InkKitEditor) => unknown, string, string, string]
+> = comments.flatMap((comment) => [
+  [
+    `changing the address of a link around ${comment}`,
+    relink,
+    'a  b',
+    `[a ${comment} b](/u "T") c`,
+    `[a ${comment} b](/v "T") c`,
+  ],
+  [
+    `linking more than a link around ${comment}`,
+    relink,
+    'a  b c',
+    `[a ${comment} b](/u) c`,
+    `[a ${comment} b c](/v)`,
+  ],
+  [
+    `linking text around ${comment}`,
+    relink,
+    'a  b',
+    `a ${comment} b c`,
+    `[a](/v) ${comment} [b](/v) c`,
+  ],
+  [
+    `pasting an address over a link around ${comment}`,
+    pasteAddress,
+    'a  b',
+    `[a ${comment} b](/u) c`,
+    `[a ${comment} b](https://x.test) c`,
+  ],
+  [
+    `pasting an address over text around ${comment}`,
+    pasteAddress,
+    'a  b',
+    `a ${comment} b c`,
+    `[a](https://x.test) ${comment} [b](https://x.test) c`,
+  ],
+])
+
+test.each(addresses)('%s saves one change', (_label, edit, text, line, saved) =>
+  run(async (editor, ctx, _root, errors) => {
+    const source = `${line}\r\n`
+    editor.loadDocument({ ...input, text: source })
+    select(editor, text)
+    await edit(editor)
+    expect(editor.snapshot().text).toBe(`${saved}\r\n`)
+    const edited = words(ctx)
+    expect(editor.undo()).toBe(true)
+    expect(editor.snapshot()).toMatchObject({ text: source, dirty: false })
+    expect(editor.redo()).toBe(true)
+    expect(editor.snapshot().text).toBe(`${saved}\r\n`)
+    editor.loadDocument({ ...input, generation: 2, text: `${saved}\r\n` })
+    expect(words(ctx)).toEqual(edited)
+    expect(errors).toEqual([])
+  }),
+)
+
+let generation = 1
+const load = (editor: InkKitEditor, text: string) =>
+  editor.loadDocument({ ...input, generation: ++generation, text })
 
 function typeAround(
   editor: InkKitEditor,
@@ -367,7 +434,7 @@ test.each(typed)(
     }),
 )
 
-test.each([...typed, ['[', '](/u)'] as const])(
+test.each([...typed, ['[', '](/u)', 'link'] as (typeof typed)[number]])(
   '%s stays as typed where it would format nothing',
   (open, close) =>
     run((editor, ctx, _root, errors) => {

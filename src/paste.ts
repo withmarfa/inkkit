@@ -49,7 +49,12 @@ import {
   markdownFromHTML,
 } from './reference-clipboard'
 import { normaliseLabel } from './references'
-import { commentProvenance, isComment, literalCommentSpans } from './comments'
+import {
+  commentProvenance,
+  isComment,
+  literalCommentSpans,
+  replaceMark,
+} from './comments'
 import { showsWikiTarget } from './linked-syntax'
 import { showsFenceInfo } from './code-fences'
 import { coded } from './errors'
@@ -739,7 +744,7 @@ export class PasteController {
           const anchor = this.anchor(operation)
           const mark = schema.marks.link.create({ href: text })
           // The caret goes after the link, so typing never replaces it.
-          const tr = view.state.tr.addMark(anchor.from, anchor.to, mark)
+          const tr = replaceMark(view.state.tr, anchor.from, anchor.to, mark)
           this.dispatch(
             view,
             tr
