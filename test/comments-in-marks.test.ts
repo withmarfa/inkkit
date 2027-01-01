@@ -269,6 +269,19 @@ let generation = 1
 const load = (editor: InkKitEditor, text: string) =>
   editor.loadDocument({ ...input, generation: ++generation, text })
 
+// A space at the end of formatted text is saved, and reopens, outside it.
+function words(ctx: Ctx): string[] {
+  const found: string[] = []
+  ctx.get(editorViewCtx).state.doc.descendants((node) => {
+    if (node.isText && node.text!.trim())
+      found.push(
+        [node.text!.trim(), ...node.marks.map((mark) => mark.type.name)].join(),
+      )
+    return node.type.name !== 'comment_inline'
+  })
+  return found
+}
+
 function typeAround(
   editor: InkKitEditor,
   ctx: Ctx,
@@ -287,6 +300,103 @@ function typeAround(
   type(close, 1 + view.state.doc.firstChild!.content.size)
 }
 
+const typed: Array<[string, string, FormatCommand]> = [
+  ['**', '**', 'bold'],
+  ['__', '__', 'bold'],
+  ['*', '*', 'italic'],
+  ['_', '_', 'italic'],
+  ['~~', '~~', 'strikethrough'],
+  ['==', '==', 'highlight'],
+  ['`', '`', 'code'],
+  ['<u>', '</u>', 'underline'],
+  ['<sup>', '</sup>', 'superscript'],
+  ['<sub>', '</sub>', 'subscript'],
+]
+
+// Formatted text is between « and ». A code span also takes the spaces at its ends.
+const lines: Array<[string, string, string]> = [
+  ['a <!-- c --> b', '«a» <!-- c --> «b»', '«a »<!-- c -->« b»'],
+  ['a %%c%% b', '«a» %%c%% «b»', '«a »%%c%%« b»'],
+  ['a<!-- c -->b', '«a»<!-- c -->«b»', '«a»<!-- c -->«b»'],
+  ['a <!-- c -->', '«a» <!-- c -->', '«a »<!-- c -->'],
+  ['%%c%% b', '%%c%% «b»', '%%c%%« b»'],
+  [
+    'a <!-- c --> b %%d%% e',
+    '«a» <!-- c --> «b» %%d%% «e»',
+    '«a »<!-- c -->«  b  »%%d%%« e»',
+  ],
+  [
+    'a %%**__~~==`<u><sup><sub>%% b',
+    '«a» %%**__~~==`<u><sup><sub>%% «b»',
+    '«a »%%**__~~==`<u><sup><sub>%%« b»',
+  ],
+  ['a[^1] b', '«a[^1] b»', ''],
+]
+
+test.each(typed)(
+  '%s typed around a hidden comment formats as the command does',
+  (open, close, command) =>
+    run((editor, ctx, _root, errors) => {
+      for (const [line, marked, code] of lines) {
+        const expected = command === 'code' ? code : marked
+        if (!expected) continue
+        const source = `${line}\r\n\r\n[^1]: Note\r\n`
+        const saved = source.replace(
+          line,
+          expected
+            .replaceAll('«', open.replaceAll('_', '*'))
+            .replaceAll('»', close.replaceAll('_', '*')),
+        )
+        load(editor, source)
+        const [shown] = editor.textSnapshot().text.split('\n')
+        typeAround(editor, ctx, open, close)
+        expect(editor.snapshot().text).toBe(saved)
+        const read = words(ctx)
+        editor.keyDown({ key: 'Backspace', code: 'Backspace' }, generation)
+        expect(editor.textSnapshot().text.split('\n')[0]).toBe(
+          open + shown + close,
+        )
+        while (editor.undo());
+        expect(editor.snapshot().text).toBe(source)
+        format(editor, command, shown!)
+        expect(editor.snapshot().text).toBe(saved)
+        load(editor, saved)
+        expect(words(ctx)).toEqual(read)
+      }
+      expect(errors).toEqual([])
+    }),
+)
+
+test.each([...typed, ['[', '](/u)'] as const])(
+  '%s stays as typed where it would format nothing',
+  (open, close) =>
+    run((editor, ctx, _root, errors) => {
+      const line = open === '[' ? 'a <!-- c --> b' : '%%c%% <!-- d -->'
+      load(editor, `${line}\n`)
+      const { text } = editor.textSnapshot()
+      typeAround(editor, ctx, open, close)
+      expect(editor.textSnapshot().text).toBe(open + text + close)
+      expect(editor.snapshot().text.replaceAll('\\', '')).toBe(
+        `${open}${line}${close}\n`,
+      )
+      expect(errors).toEqual([])
+    }),
+)
+
+test.each(typed)('%s in a hidden comment does not pair', (open, close) =>
+  run((editor, ctx, _root, errors) => {
+    load(editor, `a %%${open}x%% b\n`)
+    typeAround(editor, ctx, '', `${close} `)
+    expect(editor.textSnapshot().text).toBe(`a  b${close} `)
+    load(editor, `a%%${open}x%%\n`)
+    typeAround(editor, ctx, '', `${open}b${close}`)
+    expect(editor.snapshot().text).toBe(
+      `a%%${open}x%%${`${open}b${close}`.replaceAll('_', '*')}\n`,
+    )
+    expect(errors).toEqual([])
+  }),
+)
+
 test.each(['a <!-- c --> b', 'a[^1] b', 'a **b** c'])(
   'tildes typed at the end and then the start of %s stay as typed',
   (line) =>
@@ -303,3 +413,15 @@ test.each(['a <!-- c --> b', 'a[^1] b', 'a **b** c'])(
       expect(errors).toEqual([])
     }),
 )
+
+test('strikethrough typed in a long paragraph keeps the text around a hidden comment', () =>
+  run((editor, ctx, _root, errors) => {
+    // The rule reads 500 positions before the caret, so the comment meets that limit at some of these lengths.
+    for (let length = 490; length < 500; length++) {
+      const text = `a%%c%%${'b'.repeat(length)} `
+      load(editor, `${text}%%d%%\n`)
+      typeAround(editor, ctx, '', '~~e~~')
+      expect(editor.snapshot().text).toBe(`${text}%%d%%~~e~~\n`)
+    }
+    expect(errors).toEqual([])
+  }))

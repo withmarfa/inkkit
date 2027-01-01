@@ -17,6 +17,7 @@ import {
   type Transaction,
 } from '@milkdown/kit/prose/state'
 import type { InputRule } from '@milkdown/kit/prose/inputrules'
+import { AddMarkStep } from '@milkdown/kit/prose/transform'
 import { formatInput, formatInputCtx, type FormatInput } from './format-input'
 import { loadedBreaks } from './loaded-breaks'
 import { formatNeutralRules } from './smart-punctuation'
@@ -210,6 +211,7 @@ export async function createMilkdownEditor(
     .use(runtime.plugins.suggestions)
     .use(runtime.plugins.keymap)
     .use(gapNavigation)
+    .use(undoTypedRule)
     .use(
       createDialect(
         Boolean(options.images || options.files),
@@ -228,7 +230,6 @@ export async function createMilkdownEditor(
     .use(clipboard)
     .use(cursor)
     .use(taskListPlugin((operation) => runtime.mutate(operation)))
-    .use(undoTypedRule)
     .use(quoteBackspace)
     .use(footnoteJoin)
     .use(tableItemBackspace)
@@ -320,12 +321,23 @@ function markdownInputRules(ctx: Ctx): void {
     if (formatNeutralRules.has(rule)) continue
     const held = rule as InputRule & { handler: RuleHandler }
     const handler = held.handler
-    held.handler = (state, match, start, end, text) =>
-      formatInput(ctx).markdownInput()
-        ? handler(state, match, start, end, text)
-        : null
+    held.handler = (state, match, start, end, text) => {
+      if (!formatInput(ctx).markdownInput()) return null
+      const tr = handler(state, match, start, end, text)
+      // Around nothing but comments and spaces, delimiters would go and format nothing.
+      return tr && match[0].includes('\ufffc') && !formatsContent(tr)
+        ? null
+        : tr
+    }
   }
 }
+
+const formatsContent = (tr: Transaction) =>
+  tr.steps.some(
+    (step) =>
+      step instanceof AddMarkStep &&
+      /\S/.test(tr.doc.textBetween(step.from, step.to, '', '\ufffc')),
+  )
 
 const richTextGuard = $prose(
   (ctx) =>

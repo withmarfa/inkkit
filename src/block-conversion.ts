@@ -1,6 +1,6 @@
 import type { Ctx } from '@milkdown/kit/ctx'
 import { parserCtx, serializerCtx } from '@milkdown/kit/core'
-import { InputRule, undoInputRule } from '@milkdown/kit/prose/inputrules'
+import { InputRule } from '@milkdown/kit/prose/inputrules'
 import {
   Fragment,
   type Attrs,
@@ -464,10 +464,9 @@ function joinKeepingSource(ctx: Ctx, dir: -1 | 1): Command {
     const pair = [neighbour.type, $edge.parent.type]
     if (
       !neighbour.isTextblock ||
-      // An empty block is deleted rather than joined; Backspace first takes back a just-typed fence.
+      // An empty block is deleted rather than joined.
       !neighbour.content.size ||
       !$edge.parent.content.size ||
-      (dir < 0 && undoInputRule(state)) ||
       // Backspace at the start of a heading first lowers it, as elsewhere.
       (dir < 0 && $edge.parent.type.name === 'heading')
     )
