@@ -146,7 +146,7 @@ The time that `rewrittenAddress` and the retaining code around it take is now li
 
 ## Visible text ranges in one long block, 29 November 2026
 
-`visibleTextRanges` used to ask the browser for the rects of every code point in a block that was partly on screen, so its cost grew with the block's length. It now bisects for the first and last visible code point and tests code points only between them. Apple M4 Pro, macOS 27.0, Chromium through Playwright, development fixture, `test/browser/visible-ranges.spec.ts`, which scrolls to the middle of a document of about 150,000 characters (1,800 lines of mixed Latin, emoji, a combining mark and CJK text) and logs the call's time. One run for each side, not medians, so read the figures as orders of magnitude. The same spec checks on a 24,000-character document that the ranges equal what a test of every code point returns.
+`visibleTextRanges` used to ask the browser for the rects of every code point in a block that was partly on screen, so its cost grew with the block's length. It now bisects for the first and last visible code point and tests code points only between them. Apple M4 Pro, macOS 27.0, Chromium through Playwright, development fixture, `test/browser/visible-ranges.spec.ts` as it was on that date, which scrolled to the middle of a document of about 150,000 characters (1,800 lines of mixed Latin, emoji, a combining mark and CJK text) and logged the call's time. One run for each side, not medians, so read the figures as orders of magnitude. The same spec checks on a 24,000-character document that the ranges equal what a test of every code point returns.
 
 | Document and surface                 | Before     | After  |
 | ------------------------------------ | ---------- | ------ |
@@ -164,7 +164,7 @@ WebKit through Playwright, same machine, document and spec, median of three runs
 | Code block of 1,800 lines, TXT           | 227 ms        | 60 ms           |
 | One paragraph of 150,000 characters, TXT | 90 ms         | 129 ms          |
 
-On the one long code line, WebKit made 185 `getClientRects` calls, which took 5,244 ms in all, about 28 ms each, against 322 ms for 187 calls in Chromium. A WebKit call cost the same for a range of 10 characters at the start, the middle or the end of the line, so the cost follows the length of the line, not the range. About 35 calls are the two bisections and about 150 test the visible code points one by one, so the time follows the number of visible code points. The spec bounds the call at 1,500 ms in Chromium and 20,000 ms in WebKit for that case, which leaves room for a slower CI runner and stays far below the minutes that the walk over every code point took in Chromium. The identity check on that layout uses 40 lines (about 3,000 characters) instead of 300, because it makes one call per code point.
+On the one long code line, WebKit made 185 `getClientRects` calls, which took 5,244 ms in all, about 28 ms each, against 322 ms for 187 calls in Chromium. A WebKit call cost the same for a range of 10 characters at the start, the middle or the end of the line, so the cost follows the length of the line, not the range. About 35 calls are the two bisections and about 150 test the visible code points one by one, so the time follows the number of visible code points. The spec now judges the number of calls and the growth of the time instead of the time itself (see [checks and limits](#checks-and-limits)). The identity check on that layout uses 40 lines (about 3,000 characters) instead of 300, because it makes one call per code point.
 
 ## Code line numbers, 21 November 2026
 
@@ -228,7 +228,7 @@ INKKIT_MEASURE=_local/measure/run INKKIT_MEASURE_RUNS=5 node scripts/test-browse
 | WebKit 4,000 insert    |           136 |          110 |          97 |         94 |
 | WebKit 4,000 key       |            61 |           39 |          29 |         24 |
 
-Four times the blocks now costs about 5 times as much in Chromium (6.8 to 49.8 before, 5.4 to 27.3 after), and the folded note is within about 15 ms of the open one at 4,000 blocks in Chromium. What is left is linear: mapping and comparing the 3,196 hidden-block decorations on each edit. Hiding blocks from a generated style rule would remove it, but a rule by position cannot follow the widgets that sit between top-level blocks, and the fold tests read the class. The scaling test's all-folded case now allows the same factor of 8 as the others, at 500 and 2,000 blocks because folding every section of a larger note by click takes minutes in WebKit (see [checks and limits](#checks-and-limits)).
+Four times the blocks now costs about 5 times as much in Chromium (6.8 to 49.8 before, 5.4 to 27.3 after), and the folded note is within about 15 ms of the open one at 4,000 blocks in Chromium. What is left is linear: mapping and comparing the 3,196 hidden-block decorations on each edit. Hiding blocks from a generated style rule would remove it, but a rule by position cannot follow the widgets that sit between top-level blocks, and the fold tests read the class. The scaling test's all-folded run fails when `forChild` reads every decoration again (see [checks and limits](#checks-and-limits)).
 
 ## List and source input, 29 October 2026
 
@@ -392,17 +392,59 @@ Both engines now meet the 100 ms target on this fixture, and doubling the docume
 
 ## Checks and limits
 
-`test/browser/long-note-scaling.spec.ts` runs three times: once as described here; once with `display.foldHeadings` and `display.codeLineNumbers` on and a code block every 500 paragraphs; and once with a heading every five blocks and every section but the edited one folded, which measures 500 and 2,000 blocks (see [many folded sections](#many-folded-sections-20-november-2026)). It compares median costs at 1,000 and 4,000 blocks for typing, trusted Enter, leaving source mode after an edit, whole-text selection, active-query typing and outline reads. It permits eight times the smaller measurement plus a small timer allowance. It runs with the existing browser checks; there is no extra CI job. Focused command:
+Both timing specs compare two sizes of document in the same run, so a slow runner slows both sides. Each measured action runs four times on the small document for each time on one four times as large. Linear work then takes both equally long, a growth of 1, and quadratic work takes the large one four times as long, a growth of 4. The two sizes take turns, and the lowest round of each counts, because a pause on the runner only ever lengthens a round. No limit is in milliseconds.
+
+`test/browser/long-note-scaling.spec.ts` runs three times, at 1,000 and 4,000 blocks: once as described here; once with `display.foldHeadings` and `display.codeLineNumbers` on and a code block every 500 paragraphs; and once with a heading every ten blocks and every section folded but the few the run edits (see [many folded sections](#many-folded-sections-20-november-2026)). It measures typing and its undo, the same with an active query, whole-text selection, a trusted Enter, outline reads in source mode and leaving source mode after an edit. The limit on growth is 1.25 for an edit, and 2 for the two actions that parse the note. It runs with the existing browser checks; there is no extra CI job. Focused command:
 
 ```sh
 pnpm exec playwright test --project=chromium test/browser/long-note-scaling.spec.ts
 ```
+
+The folded run leaves out three of the actions. Entering source mode opens every fold, so the outline and the return from source mode would measure an unfolded note. Enter in a folded note is quadratic: a new block rebuilds the fold decorations, and `DecorationSet.create` in `prosemirror-view` reads all of them for each block. In a Chromium profile on the Mac described below, `takeSpansForNode` took 1.2 ms of each Enter at 1,000 blocks and 18 ms at 4,000, with a heading every ten blocks. Folding a section rebuilds them too.
+
+`test/browser/visible-ranges.spec.ts` counts the `getClientRects` calls that one `visibleTextRanges` call makes, and stops at 3,000. The viewport decides that number: 180 to 1,500 in the four layouts, whatever the document's length. A test of every code point makes 9,000 in the small document, of 125 lines, and 37,000 in the large one, of 500 lines. The spec also limits the growth of the time to 2, for a slowdown outside those calls.
 
 Deterministic regressions also bound parser work and search calls, verify unchanged DOM survives source-history changes, and compare incremental parsing against a full structural parse. Byte-preserving save, undo and reopen checks include CRLF, lone CR, Unicode, syntax-boundary changes and parser-failure fallback. The full preservation comparison remains the correctness check for formatted edits. Search selection changes update only active match decoration; changed text is searched again within the affected top-level blocks.
 
 The source parser reuses a checked syntax tree and unchanged blocks only for safe paragraph/heading documents. References, HTML, comments and other block structures retain the complete parse path. Root document metadata no longer forces ProseMirror to destroy unchanged child views: the root keeps the host DOM, updates outer decorations and still rebuilds for a different node type. The patch is covered by explicit attribute and node-type tests. See [Markdown support](../../site/content/docs/reference/markdown.mdx#what-saving-keeps) for the preservation contract.
 
 Long single lists and diagram-heavy documents have separate costs and are outside this optimisation. These development-page results do not replace packed-package checks, native input evidence or host-app verification. Historical measurements, including earlier structural-edit and package-size evidence, remain in [the dated archive](performance-history.md); they describe the versions measured there.
+
+### Growth on 1 January 2027
+
+Mac mini with an Apple M5 Pro, macOS 27.3, Playwright 1.66.0, built fixture. Medians of three runs, each the lowest round, in milliseconds. "Small" is four times on the small document and "large" is once on the large one.
+
+```sh
+INKKIT_BROWSER_FIXTURE=built INKKIT_SCALING_REPORT=1 node scripts/test-browser.mjs \
+  --project=chromium --project=webkit --repeat-each=3 \
+  test/browser/long-note-scaling.spec.ts test/browser/visible-ranges.spec.ts
+```
+
+| Run and action               | Chromium small | Chromium large | Growth | WebKit small | WebKit large | Growth |
+| ---------------------------- | -------------: | -------------: | -----: | -----------: | -----------: | -----: |
+| Plain, typing and undo       |            8.5 |            6.1 |   0.73 |           16 |           11 |   0.73 |
+| Plain, typing with a query   |           32.2 |           29.8 |   0.93 |           40 |           35 |   0.88 |
+| Plain, select all            |           15.1 |           13.1 |   0.87 |           18 |           14 |   0.78 |
+| Plain, Enter                 |            8.7 |            5.1 |   0.59 |           14 |            9 |   0.64 |
+| Plain, outline               |            8.5 |           11.1 |   1.31 |            8 |           10 |   1.25 |
+| Plain, leave source mode     |           55.8 |           57.0 |   1.02 |           47 |           44 |   0.94 |
+| Display, typing and undo     |            9.1 |            6.7 |   0.73 |           17 |           13 |   0.76 |
+| Display, typing with a query |           34.2 |           31.8 |   0.93 |           42 |           39 |   0.91 |
+| Display, select all          |           16.3 |           14.4 |   0.88 |           20 |           17 |   0.85 |
+| Display, Enter               |            9.0 |            5.6 |   0.63 |           15 |           10 |   0.67 |
+| Display, outline             |            137 |            171 |   1.24 |          120 |          153 |   1.28 |
+| Display, leave source mode   |            189 |            228 |   1.21 |          165 |          205 |   1.24 |
+| Folded, typing and undo      |           11.6 |            8.3 |   0.71 |           17 |           13 |   0.76 |
+| Folded, typing with a query  |           22.2 |           17.9 |   0.81 |           32 |           27 |   0.82 |
+| Folded, select all           |           17.5 |           13.2 |   0.75 |           21 |           16 |   0.76 |
+| Ranges, wrapped code block   |           12.8 |            8.9 |   0.70 |           66 |           27 |   0.42 |
+| Ranges, one long code line   |           53.1 |           53.2 |   1.01 |         1202 |         1229 |   1.02 |
+| Ranges, wrapped code in TXT  |           12.6 |           10.0 |   0.79 |           79 |           37 |   0.46 |
+| Ranges, paragraph in TXT     |           18.0 |           14.4 |   0.80 |          154 |           42 |   0.27 |
+
+On GitHub-hosted runners on the same day, ten repeats of each test passed in WebKit on `macos-latest` and in Chromium on `ubuntu-latest`. In WebKit, whose runner changed speed by more than two times during one job, the growth stayed between 0.47 and 1.05 for the edits, 0.69 and 1.65 for the two parsing actions, and 0.24 and 1.16 for the ranges. The long code line took 2.6 to 4.7 s for each round and size there, against 1.2 s on the Mac mini.
+
+The limits were checked by putting quadratic work back. With `forChild` reading every decoration again, folded typing grew by 1.83 to 2.02 in Chromium and 1.59 to 1.71 in WebKit. With the fold plugin reading the document once for each folded section, it grew by 1.27 to 1.39. With `visibleTextRanges` testing every code point, all four layouts stopped at 3,000 rects.
 
 ## Pele diagram rendering
 
