@@ -59,6 +59,9 @@ function takesBlanks(
   )
 }
 
+const blockOpener =
+  /^(?:>|`{3}|~{3}|(?:#{1,6}|[*+-]|-{3,}|\d{1,9}[.)])(?:[ \t\r\n]|$))/
+
 export function retainSource(
   before: SourceNode,
   after: SourceNode,
@@ -329,24 +332,27 @@ export function retainSource(
       ? retained.slice(0, from) + '<br />' + retained.slice(to)
       : retained
   }
-  if (before.type === 'text' && after.type === 'text')
-    return retainBoundaryText(
-      withEnding(
-        retainText(
-          raw,
-          before.value!,
-          after.value!,
-          inTable,
-          canonical.slice(newStart, newEnd),
-          beside,
-          () => [gutterAt(source, start), gutterAt(canonical, newStart)],
-          () => strikingTildes(after, siblings),
-        ),
-        lineEnding,
+  if (before.type === 'text' && after.type === 'text') {
+    const written = canonical.slice(newStart, newEnd)
+    const retained = withEnding(
+      retainText(
+        raw,
+        before.value!,
+        after.value!,
+        inTable,
+        written,
+        beside,
+        () => [gutterAt(source, start), gutterAt(canonical, newStart)],
+        () => strikingTildes(after, siblings),
       ),
-      canonical.slice(newStart, newEnd),
-      afterBreak,
+      lineEnding,
     )
+    return retainBoundaryText(
+      retained,
+      written,
+      afterBreak || (blockOpener.test(retained) && !blockOpener.test(raw)),
+    )
+  }
   // A literal block's tree does not show all its text, such as leading spaces, so it is compared line by line.
   if (
     signature(before) === signature(after) &&

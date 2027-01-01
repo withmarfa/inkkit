@@ -520,16 +520,92 @@ test('Backspace and Delete do not join a comment or literal block with another k
   }
 })
 
-test('Backspace after a typed fence gives its characters back', () =>
-  open('before\n\nafter\n', ({ editor, view, text }) => {
-    view.dispatch(
-      view.state.tr.setSelection(TextSelection.create(view.state.doc, 9)),
-    )
-    for (const character of '``` ') editor.insertText(character, 1)
-    expect(text()).toBe('before\n\n```\nafter\n```\n')
-    press(editor, 'Backspace')
-    expect(text()).toBe('before\n\n\\`\\`\\` after\n')
-  }))
+const openers: Array<[string, string]> = [
+  ['# ', '\\# '],
+  ['### ', '\\### '],
+  ['- ', '\\- '],
+  ['+ ', '\\+ '],
+  ['* ', '\\* '],
+  ['1. ', '1\\. '],
+  ['1) ', '1\\) '],
+  ['> ', '\\> '],
+  ['[ ] ', '\\[ \\] '],
+  ['``` ', '\\`\\`\\` '],
+  ['~~~ ', '\\~\\~\\~ '],
+]
+
+const places = [
+  'after\nmore\n',
+  'before\r\n\r\nafter\r\n',
+  '> before\r\n>\r\n> after\r\n',
+  '> [!NOTE]\n> after\n',
+  '* one\r\n* after\r\n',
+  '1. after\n',
+  '<!--c-->\n\nafter\n',
+  'after %%c%% more\n',
+  '![p](p.png)\n\nafter\n',
+]
+
+test.each(openers)(
+  '%j typed before text and taken back with Backspace is saved as text',
+  async (typed, saved) => {
+    for (const source of places) {
+      const item = /^(?:\*|1\.) /.test(source)
+      // Backspace after a typed `1. ` takes the block out of its list, and code cannot hold a hidden comment.
+      if (typed === '1. ' && !item) continue
+      if (typed === '``` ' && source.includes('%%')) continue
+      await open(
+        source,
+        (session) => {
+          const { editor, view, errors, text } = session
+          caret(view, 'after')
+          for (const character of typed)
+            expect(editor.insertText(character, 1)).toBe(true)
+          if (!editor.textSnapshot().text.includes(typed))
+            expect(press(editor, 'Backspace')).toBe(true)
+          expect(text()).toBe(source.replace('after', `${saved}after`))
+          expectReopens(session)
+          while (editor.undo());
+          expect(text()).toBe(source)
+          expect(errors).toEqual([])
+        },
+        { visible: false },
+      )
+    }
+  },
+)
+
+test.each([
+  ['#tag after\n', 'tag', 'x', '#xtag after\n'],
+  ['tag after\n', 'tag', '#', '#tag after\n'],
+  ['- &#35;after\r\n', 'after', ' ', '- &#35; after\r\n'],
+  ['1&#41;after\n', 'after', ' ', '1&#41; after\n'],
+  ['# ~~~ after\n', 'after', 'x', '# ~~~ xafter\n'],
+])(
+  'typing in %j keeps the spelling of its first characters',
+  (source, find, typed, saved) =>
+    open(source, ({ editor, view, text }) => {
+      caret(view, find)
+      expect(editor.insertText(typed, 1)).toBe(true)
+      expect(text()).toBe(saved)
+    }),
+)
+
+test.each([
+  ['x# after\n', '\\# after\n'],
+  ['- x1. after\r\n', '- 1\\. after\r\n'],
+  ['> x> after\n', '> \\> after\n'],
+  ['x---\n', '\\---\n'],
+  ['x``` after\n', '\\`\\`\\` after\n'],
+])('deleting the letter before a marker in %j saves text', (source, saved) =>
+  open(source, (session) => {
+    caret(session.view, 'x')
+    const { from } = session.view.state.selection
+    session.view.dispatch(session.view.state.tr.delete(from, from + 1))
+    expect(session.text()).toBe(saved)
+    expectReopens(session)
+  }),
+)
 
 test('Backspace at the start of a heading after code lowers the heading first', () =>
   open('```\ncode\n```\n\n# A <!--n--> **B**\n', (session) => {

@@ -326,7 +326,7 @@ export function retainText(
     const canonical = decodedOffsets(written, true)
     if (canonical?.decoded === after) {
       const opening = written.slice(canonical.offsets[lineStart])
-      const marker = /^(?:\d+)?\\[#+.\->)]/.exec(opening)?.[0]
+      const marker = /^(?:(?:\d+)?\\[#+.\->)]|(?:\\~){3})/.exec(opening)?.[0]
       if (
         marker &&
         prefix - lineStart <= decodedOffsets(marker)!.decoded.length
@@ -449,7 +449,7 @@ export function retainBoundaryText(
   afterBreak = false,
   beforeLineEnding = false,
 ): string {
-  // A new line can turn unchanged punctuation into a block opener.
+  // A new line, or an edit beside it, can turn unchanged punctuation into a block opener.
   if (afterBreak) {
     const opening = /^(?:\d+)?(?:\\.)+/.exec(canonical)?.[0]
     const written = opening ? decodedOffsets(opening) : undefined
