@@ -189,7 +189,7 @@ overrides:
 patchedDependencies:
   micromark-util-edit-map@1.0.0: 9feef50a436a34f8b764cca1530262afbd2c1d62b3f0a172d77f7f98906af335
   prosemirror-history@1.5.3: 6643af06b68dd16be379cce1cb545b7959492d78fc0bb1284a92f4d9c07196a4
-  prosemirror-transform@1.14.0: 9737f494266a38be83122c35728ce806067e2fe62e3f5442e3af3b69b49f23b8
+  prosemirror-transform@1.14.0: e2f6b987ef2a590f21c16b3494baef8e49a448ef004360ae1e01a1a76158a28a
   prosemirror-view@1.42.9: f6e06e1a9581ea808786725ff00a89e8031e55ca0853351c0af18518e37d6788
 
 importers:
@@ -3855,7 +3855,7 @@ snapshots:
       prosemirror-schema-list: 1.6.1
       prosemirror-state: 1.4.4
       prosemirror-tables: 1.8.5
-      prosemirror-transform: 1.14.0(patch_hash=9737f494266a38be83122c35728ce806067e2fe62e3f5442e3af3b69b49f23b8)
+      prosemirror-transform: 1.14.0(patch_hash=e2f6b987ef2a590f21c16b3494baef8e49a448ef004360ae1e01a1a76158a28a)
       prosemirror-view: 1.42.9(patch_hash=f6e06e1a9581ea808786725ff00a89e8031e55ca0853351c0af18518e37d6788)
 
   '@milkdown/transformer@7.28.1(supports-color@10.2.2)':
@@ -5715,13 +5715,13 @@ snapshots:
 
   prosemirror-changeset@2.5.1:
     dependencies:
-      prosemirror-transform: 1.14.0(patch_hash=9737f494266a38be83122c35728ce806067e2fe62e3f5442e3af3b69b49f23b8)
+      prosemirror-transform: 1.14.0(patch_hash=e2f6b987ef2a590f21c16b3494baef8e49a448ef004360ae1e01a1a76158a28a)
 
   prosemirror-commands@1.7.3:
     dependencies:
       prosemirror-model: 1.26.0
       prosemirror-state: 1.4.4
-      prosemirror-transform: 1.14.0(patch_hash=9737f494266a38be83122c35728ce806067e2fe62e3f5442e3af3b69b49f23b8)
+      prosemirror-transform: 1.14.0(patch_hash=e2f6b987ef2a590f21c16b3494baef8e49a448ef004360ae1e01a1a76158a28a)
 
   prosemirror-drop-indicator@0.1.6:
     dependencies:
@@ -5733,7 +5733,7 @@ snapshots:
   prosemirror-dropcursor@1.8.4:
     dependencies:
       prosemirror-state: 1.4.4
-      prosemirror-transform: 1.14.0(patch_hash=9737f494266a38be83122c35728ce806067e2fe62e3f5442e3af3b69b49f23b8)
+      prosemirror-transform: 1.14.0(patch_hash=e2f6b987ef2a590f21c16b3494baef8e49a448ef004360ae1e01a1a76158a28a)
       prosemirror-view: 1.42.9(patch_hash=f6e06e1a9581ea808786725ff00a89e8031e55ca0853351c0af18518e37d6788)
 
   prosemirror-gapcursor@1.4.1:
@@ -5746,14 +5746,14 @@ snapshots:
   prosemirror-history@1.5.3(patch_hash=6643af06b68dd16be379cce1cb545b7959492d78fc0bb1284a92f4d9c07196a4):
     dependencies:
       prosemirror-state: 1.4.4
-      prosemirror-transform: 1.14.0(patch_hash=9737f494266a38be83122c35728ce806067e2fe62e3f5442e3af3b69b49f23b8)
+      prosemirror-transform: 1.14.0(patch_hash=e2f6b987ef2a590f21c16b3494baef8e49a448ef004360ae1e01a1a76158a28a)
       prosemirror-view: 1.42.9(patch_hash=f6e06e1a9581ea808786725ff00a89e8031e55ca0853351c0af18518e37d6788)
       rope-sequence: 1.3.4
 
   prosemirror-inputrules@1.7.0:
     dependencies:
       prosemirror-state: 1.4.4
-      prosemirror-transform: 1.14.0(patch_hash=9737f494266a38be83122c35728ce806067e2fe62e3f5442e3af3b69b49f23b8)
+      prosemirror-transform: 1.14.0(patch_hash=e2f6b987ef2a590f21c16b3494baef8e49a448ef004360ae1e01a1a76158a28a)
 
   prosemirror-keymap@1.2.3:
     dependencies:
@@ -5773,7 +5773,7 @@ snapshots:
     dependencies:
       prosemirror-model: 1.26.0
       prosemirror-state: 1.4.4
-      prosemirror-transform: 1.14.0(patch_hash=9737f494266a38be83122c35728ce806067e2fe62e3f5442e3af3b69b49f23b8)
+      prosemirror-transform: 1.14.0(patch_hash=e2f6b987ef2a590f21c16b3494baef8e49a448ef004360ae1e01a1a76158a28a)
 
   prosemirror-search@1.1.2:
     dependencies:
@@ -5784,7 +5784,7 @@ snapshots:
   prosemirror-state@1.4.4:
     dependencies:
       prosemirror-model: 1.26.0
-      prosemirror-transform: 1.14.0(patch_hash=9737f494266a38be83122c35728ce806067e2fe62e3f5442e3af3b69b49f23b8)
+      prosemirror-transform: 1.14.0(patch_hash=e2f6b987ef2a590f21c16b3494baef8e49a448ef004360ae1e01a1a76158a28a)
       prosemirror-view: 1.42.9(patch_hash=f6e06e1a9581ea808786725ff00a89e8031e55ca0853351c0af18518e37d6788)
 
   prosemirror-tables@1.8.5:
@@ -5792,10 +5792,10 @@ snapshots:
       prosemirror-keymap: 1.2.3
       prosemirror-model: 1.26.0
       prosemirror-state: 1.4.4
-      prosemirror-transform: 1.14.0(patch_hash=9737f494266a38be83122c35728ce806067e2fe62e3f5442e3af3b69b49f23b8)
+      prosemirror-transform: 1.14.0(patch_hash=e2f6b987ef2a590f21c16b3494baef8e49a448ef004360ae1e01a1a76158a28a)
       prosemirror-view: 1.42.9(patch_hash=f6e06e1a9581ea808786725ff00a89e8031e55ca0853351c0af18518e37d6788)
 
-  prosemirror-transform@1.14.0(patch_hash=9737f494266a38be83122c35728ce806067e2fe62e3f5442e3af3b69b49f23b8):
+  prosemirror-transform@1.14.0(patch_hash=e2f6b987ef2a590f21c16b3494baef8e49a448ef004360ae1e01a1a76158a28a):
     dependencies:
       prosemirror-model: 1.26.0
 
@@ -5803,7 +5803,7 @@ snapshots:
     dependencies:
       prosemirror-model: 1.26.0
       prosemirror-state: 1.4.4
-      prosemirror-transform: 1.14.0(patch_hash=9737f494266a38be83122c35728ce806067e2fe62e3f5442e3af3b69b49f23b8)
+      prosemirror-transform: 1.14.0(patch_hash=e2f6b987ef2a590f21c16b3494baef8e49a448ef004360ae1e01a1a76158a28a)
 
   punycode@2.3.1: {}
 

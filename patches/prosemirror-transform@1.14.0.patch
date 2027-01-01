@@ -1,7 +1,45 @@
 diff --git a/dist/index.cjs b/dist/index.cjs
-index 095c7db7faf0cb0d2a51b82a27ad9aff4798af95..c17572b12ea818a361578eb7cc03d725082d143b 100644
+index 095c7db7faf0cb0d2a51b82a27ad9aff4798af95..f99640d8fac066b470327be3d297227a0fc8fc7e 100644
 --- a/dist/index.cjs
 +++ b/dist/index.cjs
+@@ -453,7 +453,7 @@ var AddMarkStep = function (_Step) {
+         $from = doc.resolve(this.from);
+       var parent = $from.node($from.sharedDepth(this.to));
+       var slice = new prosemirrorModel.Slice(mapFragment(oldSlice.content, function (node, parent) {
+-        if (!node.isAtom || !parent.type.allowsMarkType(_this2.mark.type)) return node;
++        if (!parent.type.allowsMarkType(_this2.mark.type)) return node;
+         return node.mark(_this2.mark.addToSet(node.marks));
+       }, parent), oldSlice.openStart, oldSlice.openEnd);
+       return StepResult.fromReplace(doc, this.from, this.to, slice);
+@@ -469,8 +469,8 @@ var AddMarkStep = function (_Step) {
+     value: function invert(doc) {
+       var _this3 = this;
+       var steps = [];
+-      doc.nodesBetween(this.from, this.to, function (node, pos) {
+-        if (node.isInline && node.isAtom) {
++      doc.nodesBetween(this.from, this.to, function (node, pos, parent) {
++        if (node.isInline && parent.type.allowsMarkType(_this3.mark.type)) {
+           var added = _this3.mark.addToSet(node.marks);
+           if (!prosemirrorModel.Mark.sameSet(added, node.marks)) {
+             var from = Math.max(_this3.from, pos),
+@@ -559,7 +559,7 @@ var RemoveMarkStep = function (_Step2) {
+       var _this6 = this;
+       var steps = [];
+       doc.nodesBetween(this.from, this.to, function (node, pos) {
+-        if (node.isInline && node.isAtom && _this6.mark.isInSet(node.marks)) pushMarkStep(AddMarkStep, Math.max(_this6.from, pos), Math.min(_this6.to, pos + node.nodeSize), _this6.mark, steps);
++        if (node.isInline && _this6.mark.isInSet(node.marks)) pushMarkStep(AddMarkStep, Math.max(_this6.from, pos), Math.min(_this6.to, pos + node.nodeSize), _this6.mark, steps);
+       });
+       return steps.length == 1 ? steps[0] : new MarkSetStep(steps);
+     }
+@@ -981,7 +981,7 @@ function contentBetween(doc, from, to) {
+ function _addMark(tr, from, to, mark) {
+   var added = [];
+   tr.doc.nodesBetween(from, to, function (node, pos, parent) {
+-    if (!node.isInline) return;
++    if (!node.isInline || !node.isAtom) return;
+     var marks = node.marks;
+     if (!mark.isInSet(marks) && parent.type.allowsMarkType(mark.type)) {
+       var start = Math.max(pos, from),
 @@ -997,7 +997,7 @@ function _removeMark(tr, from, to, mark) {
    var matched = [],
      step = 0;
@@ -21,9 +59,47 @@ index 095c7db7faf0cb0d2a51b82a27ad9aff4798af95..c17572b12ea818a361578eb7cc03d725
          }
        }
 diff --git a/dist/index.js b/dist/index.js
-index bc7027cb5ae7e6305434391eee1d61c717ebd3f2..e01f01b4355992e388302e29e4138661019d84a1 100644
+index bc7027cb5ae7e6305434391eee1d61c717ebd3f2..e167084b2d77bd6cb39c9ef88df22cf40d64bbcf 100644
 --- a/dist/index.js
 +++ b/dist/index.js
+@@ -560,7 +560,7 @@ class AddMarkStep extends Step {
+         let oldSlice = doc.slice(this.from, this.to), $from = doc.resolve(this.from);
+         let parent = $from.node($from.sharedDepth(this.to));
+         let slice = new Slice(mapFragment(oldSlice.content, (node, parent) => {
+-            if (!node.isAtom || !parent.type.allowsMarkType(this.mark.type))
++            if (!parent.type.allowsMarkType(this.mark.type))
+                 return node;
+             return node.mark(this.mark.addToSet(node.marks));
+         }, parent), oldSlice.openStart, oldSlice.openEnd);
+@@ -572,8 +572,8 @@ class AddMarkStep extends Step {
+     }
+     invert(doc) {
+         let steps = [];
+-        doc.nodesBetween(this.from, this.to, (node, pos) => {
+-            if (node.isInline && node.isAtom) {
++        doc.nodesBetween(this.from, this.to, (node, pos, parent) => {
++            if (node.isInline && parent.type.allowsMarkType(this.mark.type)) {
+                 let added = this.mark.addToSet(node.marks);
+                 if (!Mark.sameSet(added, node.marks)) {
+                     let from = Math.max(this.from, pos), to = Math.min(this.to, pos + node.nodeSize);
+@@ -652,7 +652,7 @@ class RemoveMarkStep extends Step {
+     invert(doc) {
+         let steps = [];
+         doc.nodesBetween(this.from, this.to, (node, pos) => {
+-            if (node.isInline && node.isAtom && this.mark.isInSet(node.marks))
++            if (node.isInline && this.mark.isInSet(node.marks))
+                 pushMarkStep(AddMarkStep, Math.max(this.from, pos), Math.min(this.to, pos + node.nodeSize), this.mark, steps);
+         });
+         return steps.length == 1 ? steps[0] : new MarkSetStep(steps);
+@@ -1072,7 +1072,7 @@ function contentBetween(doc, from, to) {
+ function addMark(tr, from, to, mark) {
+     let added = [];
+     tr.doc.nodesBetween(from, to, (node, pos, parent) => {
+-        if (!node.isInline)
++        if (!node.isInline || !node.isAtom)
+             return;
+         let marks = node.marks;
+         if (!mark.isInSet(marks) && parent.type.allowsMarkType(mark.type)) {
 @@ -1085,7 +1085,7 @@ function addMark(tr, from, to, mark) {
  function removeMark(tr, from, to, mark) {
      let matched = [], step = 0;
@@ -45,10 +121,20 @@ index bc7027cb5ae7e6305434391eee1d61c717ebd3f2..e01f01b4355992e388302e29e4138661
                  }
              }
 diff --git a/src/mark.ts b/src/mark.ts
-index 9589445039869049faf78a8c69455175d84edf02..96e1306811bbd1c58f4f46eeb45883b5048bd741 100644
+index 9589445039869049faf78a8c69455175d84edf02..0c5c6988ad27b19e47f34c6f657068a6ee518884 100644
 --- a/src/mark.ts
 +++ b/src/mark.ts
-@@ -21,7 +21,8 @@ export function addMark(tr: Transform, from: number, to: number, mark: Mark) {
+@@ -8,7 +8,8 @@ import {ReplaceStep} from "./replace_step"
+ export function addMark(tr: Transform, from: number, to: number, mark: Mark) {
+   let added: AddMarkStep[] = []
+   tr.doc.nodesBetween(from, to, (node, pos, parent) => {
+-    if (!node.isInline) return
++    // Formatting added across a comment leaves the comment out, so no step may span it.
++    if (!node.isInline || !node.isAtom) return
+     let marks = node.marks
+     if (!mark.isInSet(marks) && parent!.type.allowsMarkType(mark.type)) {
+       let start = Math.max(pos, from), end = Math.min(pos + node.nodeSize, to)
+@@ -21,7 +22,8 @@ export function addMark(tr: Transform, from: number, to: number, mark: Mark) {
  export function removeMark(tr: Transform, from: number, to: number, mark?: Mark | MarkType | null) {
    let matched: {style: Mark, from: number, to: number, step: number}[] = [], step = 0
    tr.doc.nodesBetween(from, to, (node, pos) => {
@@ -58,6 +144,41 @@ index 9589445039869049faf78a8c69455175d84edf02..96e1306811bbd1c58f4f46eeb45883b5
      step++
      let toRemove = null
      if (mark instanceof MarkType) {
+diff --git a/src/mark_step.ts b/src/mark_step.ts
+index 0bceeb50d56390b591ea46543380989bd5afc38d..a482d172f6ad98aee23b799918a3d8e4176379d1 100644
+--- a/src/mark_step.ts
++++ b/src/mark_step.ts
+@@ -31,7 +31,8 @@ export class AddMarkStep extends Step {
+     let oldSlice = doc.slice(this.from, this.to), $from = doc.resolve(this.from)
+     let parent = $from.node($from.sharedDepth(this.to))
+     let slice = new Slice(mapFragment(oldSlice.content, (node, parent) => {
+-      if (!node.isAtom || !parent.type.allowsMarkType(this.mark.type)) return node
++      // An inline node with content, such as a comment, can carry the mark too.
++      if (!parent.type.allowsMarkType(this.mark.type)) return node
+       return node.mark(this.mark.addToSet(node.marks))
+     }, parent), oldSlice.openStart, oldSlice.openEnd)
+     return StepResult.fromReplace(doc, this.from, this.to, slice)
+@@ -44,8 +45,9 @@ export class AddMarkStep extends Step {
+ 
+   invert(doc: Node): Step {
+     let steps: (RemoveMarkStep | AddMarkStep)[] = []
+-    doc.nodesBetween(this.from, this.to, (node, pos) => {
+-      if (node.isInline && node.isAtom) {
++    doc.nodesBetween(this.from, this.to, (node, pos, parent) => {
++      // A comment's own text takes no mark. A step for it would multiply with each undo and redo.
++      if (node.isInline && parent!.type.allowsMarkType(this.mark.type)) {
+         let added = this.mark.addToSet(node.marks)
+         if (!Mark.sameSet(added, node.marks)) {
+           let from = Math.max(this.from, pos), to = Math.min(this.to, pos + node.nodeSize)
+@@ -118,7 +120,7 @@ export class RemoveMarkStep extends Step {
+   invert(doc: Node): Step {
+     let steps: (AddMarkStep | RemoveMarkStep)[] = []
+     doc.nodesBetween(this.from, this.to, (node, pos) => {
+-      if (node.isInline && node.isAtom && this.mark.isInSet(node.marks))
++      if (node.isInline && this.mark.isInSet(node.marks))
+         pushMarkStep(AddMarkStep, Math.max(this.from, pos), Math.min(this.to, pos + node.nodeSize), this.mark, steps)
+     })
+     return steps.length == 1 ? steps[0] : new MarkSetStep(steps)
 diff --git a/src/replace.ts b/src/replace.ts
 index 5e89eea3e8b6f24afd355bbe393bfe51d5fabb79..efb328d6973cd6bbd9217c34f5bb3f8c71e2cd89 100644
 --- a/src/replace.ts

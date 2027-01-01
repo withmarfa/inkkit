@@ -1,9 +1,10 @@
 import { ctxOf } from './editor-access'
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 import { editorViewCtx } from '@milkdown/kit/core'
 import type { Ctx } from '@milkdown/kit/ctx'
 import type { Node as ProseNode } from '@milkdown/kit/prose/model'
-import { InkKitEditor } from '../src/index'
+import { AddMarkStep } from '@milkdown/kit/prose/transform'
+import { InkKitEditor, type FormatCommand } from '../src/index'
 
 async function run(
   callback: (
@@ -158,11 +159,107 @@ for (const [key, saved] of [
       expect(marks).toEqual([['strong'], ['strong']])
     }))
 
-test('removing bold from text around a comment leaves no mark on the comment', () =>
+function format(editor: InkKitEditor, command: FormatCommand, text: string) {
+  const { snapshotId, text: shown } = editor.textSnapshot()
+  const from = shown.indexOf(text)
+  expect(from).toBeGreaterThanOrEqual(0)
+  editor.selectTextRange({ snapshotId, from, to: from + text.length })
+  expect(editor.format(command)).toBe(true)
+}
+
+const formats: Array<[FormatCommand, string, string]> = [
+  ['link', '[', '](/u)'],
+  ['bold', '**', '**'],
+  ['italic', '*', '*'],
+  ['strikethrough', '~~', '~~'],
+  ['highlight', '==', '=='],
+  ['underline', '<u>', '</u>'],
+]
+
+const reversed: Array<[string, FormatCommand, string, string, string]> = [
+  ...comments.flatMap((comment) => [
+    ...formats.map(([command, open, close]): (typeof reversed)[number] => [
+      `removing ${command} around ${comment}`,
+      command,
+      'a  b',
+      `Title\r\n\r\nSay ${open}a ${comment} b${close} now.\r\n`,
+      `Title\r\n\r\nSay a ${comment} b now.\r\n`,
+    ]),
+    [
+      `adding bold across ${comment}`,
+      'bold',
+      'a  b',
+      `Say a ${comment} b now.\r\n`,
+      `Say **a** ${comment} **b** now.\r\n`,
+    ] satisfies (typeof reversed)[number],
+  ]),
+  [
+    'adding bold across a comment inside italic',
+    'bold',
+    'a  b',
+    '*a <!-- c --> b*\n',
+    '***a** <!-- c --> **b***\n',
+  ],
+  [
+    'removing bold around two comments',
+    'bold',
+    'a  b  d',
+    '**a <!-- c --> b %%e%% d**\n',
+    'a <!-- c --> b %%e%% d\n',
+  ],
+  [
+    'removing bold inside italic',
+    'bold',
+    'a  b',
+    '***a <!-- c --> b***\n',
+    '*a <!-- c --> b*\n',
+  ],
+  [
+    'removing italic around bold',
+    'italic',
+    'a  b',
+    '***a <!-- c --> b***\n',
+    '**a <!-- c --> b**\n',
+  ],
+  [
+    'removing bold from part of the formatted text',
+    'bold',
+    'a  b',
+    '**a <!-- c --> b d**\n',
+    'a <!-- c --> b **d**\n',
+  ],
+]
+
+test.each(reversed)(
+  'undo and redo after %s are exact',
+  (_label, command, text, source, formatted) =>
+    run((editor, _ctx, _root, errors) => {
+      editor.loadDocument({ ...input, text: source })
+      format(editor, command, text)
+      expect(editor.snapshot()).toMatchObject({ text: formatted, dirty: true })
+      for (let round = 0; round < 2; round++) {
+        expect(editor.undo()).toBe(true)
+        expect(editor.snapshot()).toMatchObject({ text: source, dirty: false })
+        expect(editor.redo()).toBe(true)
+        expect(editor.snapshot().text).toBe(formatted)
+      }
+      expect(errors).toEqual([])
+    }),
+)
+
+test('undoing and redoing a removal around a comment takes the same work each time', () =>
   run((editor) => {
     editor.loadDocument({ ...input, text: '**a <!-- c --> b**\n' })
-    const { snapshotId, text } = editor.textSnapshot()
-    editor.selectTextRange({ snapshotId, from: 0, to: text.length })
-    editor.format('bold')
-    expect(editor.snapshot().text).toBe('a <!-- c --> b\n')
+    format(editor, 'bold', 'a  b')
+    const added = vi.spyOn(AddMarkStep.prototype, 'apply')
+    const calls: number[] = []
+    for (let round = 0; round < 4; round++) {
+      added.mockClear()
+      editor.undo()
+      calls.push(added.mock.calls.length)
+      editor.redo()
+    }
+    added.mockRestore()
+    expect(calls[0]).toBeGreaterThan(0)
+    expect(new Set(calls).size).toBe(1)
   }))
