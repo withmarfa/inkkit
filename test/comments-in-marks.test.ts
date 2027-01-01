@@ -325,6 +325,13 @@ const addresses: Array<
     `a ${comment} b c`,
     `[a](https://x.test) ${comment} [b](https://x.test) c`,
   ],
+  [
+    `changing the definition of a link around ${comment}`,
+    (editor) => editor.editReferenceDefinition('r', '/v'),
+    'a  b',
+    `[a ${comment} b][r] [r]\r\n\r\n[r]: /u "T"`,
+    `[a ${comment} b][r] [r]\r\n\r\n[r]: /v "T"`,
+  ],
 ])
 
 test.each(addresses)('%s saves one change', (_label, edit, text, line, saved) =>
