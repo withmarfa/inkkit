@@ -1,4 +1,5 @@
 import { joinLazyHTML } from './lazy-html'
+import { textBefore } from './smart-punctuation'
 import { remarkCtx } from '@milkdown/kit/core'
 import type { Node as ProseNode } from '@milkdown/kit/prose/model'
 import { toggleMark } from '@milkdown/kit/prose/commands'
@@ -309,8 +310,7 @@ function tagInputRule(type: HTMLMarkType, schema: typeof underlineSchema) {
           .some((mark) => mark.type.spec.code || mark.type.excludes(markType))
       )
         return null
-      const parentStart = $from.start()
-      const prefix = $from.parent.textBetween(0, start - parentStart)
+      const prefix = textBefore(state, start)
       const source = prefix + match[0]
       const tree = ctx.get(remarkCtx).parse(source) as Root
       let valid = false

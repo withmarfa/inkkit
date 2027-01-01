@@ -34,7 +34,7 @@ const typingSyntax = [
   (before: string) => /^\s*\[[^\]]+\]:/.test(before),
 ]
 
-function textBefore(state: EditorState, pos: number): string {
+export function textBefore(state: EditorState, pos: number): string {
   const $pos = state.doc.resolve(pos)
   let text = ''
   $pos.parent.forEach((child, offset) => {
