@@ -520,6 +520,17 @@ test('Backspace and Delete do not join a comment or literal block with another k
   }
 })
 
+test('Backspace after a typed fence gives its characters back', () =>
+  open('before\n\nafter\n', ({ editor, view, text }) => {
+    view.dispatch(
+      view.state.tr.setSelection(TextSelection.create(view.state.doc, 9)),
+    )
+    for (const character of '``` ') editor.insertText(character, 1)
+    expect(text()).toBe('before\n\n```\nafter\n```\n')
+    press(editor, 'Backspace')
+    expect(text()).toBe('before\n\n\\`\\`\\` after\n')
+  }))
+
 test('Backspace at the start of a heading after code lowers the heading first', () =>
   open('```\ncode\n```\n\n# A <!--n--> **B**\n', (session) => {
     edge(session.view, 1, -1)
