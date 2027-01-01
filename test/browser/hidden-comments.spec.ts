@@ -117,6 +117,26 @@ for (const [open_, close, formatted] of [
     }).toPass()
   })
 
+for (const [marker, block, text] of [
+  ['#', '# one <!-- c --> two\n', '\\# one <!-- c --> two\n'],
+  ['-', '- one <!-- c --> two\n', '\\- one <!-- c --> two\n'],
+] as const)
+  test(`Backspace takes back a typed ${marker} beside a hidden comment, then deletes it`, async ({
+    page,
+    openFixture,
+  }) => {
+    await openFixture()
+    const source = 'one <!-- c --> two\n'
+    await open(page, source)
+    await select(page, 0)
+    await page.keyboard.type(`${marker} `)
+    await expectSaved(page, block)
+    await press(page, ['Backspace'])
+    await expectSaved(page, text)
+    await press(page, ['Backspace', 'Backspace'])
+    await expectSaved(page, source)
+  })
+
 test('repeated Backspace passes a hidden comment and keeps it', async ({
   page,
   openFixture,
