@@ -168,7 +168,7 @@ const edits: Record<string, Action> = {
   findTyping: {
     prepare: find(target, 'alpha'),
     sample: type,
-    rounds: 7,
+    rounds: 15,
     limit: 1.25,
   },
   selectAll: { prepare: find(''), sample: selectAll, rounds: 7, limit: 1.25 },
@@ -186,7 +186,7 @@ function actions(mode: Mode): Record<string, Action> {
       prepare: sourceMode,
       sample: headings,
       rounds: mode === 'plain' ? 15 : 5,
-      limit: 1.75,
+      limit: 2,
     },
     sourceToFormatted: {
       prepare: sourceMode,

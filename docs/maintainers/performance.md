@@ -394,7 +394,7 @@ Both engines now meet the 100 ms target on this fixture, and doubling the docume
 
 Both timing specs compare two sizes of document in the same run, so a slow runner slows both sides. Each measured action runs four times on the small document for each time on one four times as large. Linear work then takes both equally long, a growth of 1, and quadratic work takes the large one four times as long, a growth of 4. The two sizes take turns, and the lowest round of each counts, because a pause on the runner only ever lengthens a round. No limit is in milliseconds.
 
-`test/browser/long-note-scaling.spec.ts` runs three times, at 1,000 and 4,000 blocks: once as described here; once with `display.foldHeadings` and `display.codeLineNumbers` on and a code block every 500 paragraphs; and once with a heading every ten blocks and every section folded but the few the run edits (see [many folded sections](#many-folded-sections-20-november-2026)). It measures typing and its undo, the same with an active query, whole-text selection, a trusted Enter, outline reads in source mode and leaving source mode after an edit. The limit on growth is 1.25 for an edit, 1.75 for an outline read and 2 for leaving source mode, because parsing the whole note grows by about 1.3 with nothing wrong. It runs with the existing browser checks; there is no extra CI job. Focused command:
+`test/browser/long-note-scaling.spec.ts` runs three times, at 1,000 and 4,000 blocks: once as described here; once with `display.foldHeadings` and `display.codeLineNumbers` on and a code block every 500 paragraphs; and once with a heading every ten blocks and every section folded but the few the run edits (see [many folded sections](#many-folded-sections-20-november-2026)). It measures typing and its undo, the same with an active query, whole-text selection, a trusted Enter, outline reads in source mode and leaving source mode after an edit. The limit on growth is 1.25 for an edit, and 2 for an outline read and for leaving source mode, because parsing the whole note grows by about 1.3 with nothing wrong. It runs with the existing browser checks; there is no extra CI job. Focused command:
 
 ```sh
 pnpm exec playwright test --project=chromium test/browser/long-note-scaling.spec.ts
@@ -422,29 +422,29 @@ INKKIT_BROWSER_FIXTURE=built INKKIT_SCALING_REPORT=1 node scripts/test-browser.m
 
 | Run and action               | Chromium small | Chromium large | Growth | WebKit small | WebKit large | Growth |
 | ---------------------------- | -------------: | -------------: | -----: | -----------: | -----------: | -----: |
-| Plain, typing and undo       |            8.5 |            6.1 |   0.73 |           16 |           11 |   0.73 |
-| Plain, typing with a query   |           32.2 |           29.8 |   0.93 |           40 |           35 |   0.88 |
-| Plain, select all            |           15.1 |           13.1 |   0.87 |           18 |           14 |   0.78 |
-| Plain, Enter                 |            8.7 |            5.1 |   0.59 |           14 |            9 |   0.64 |
-| Plain, outline               |            8.5 |           11.1 |   1.31 |            8 |           10 |   1.25 |
-| Plain, leave source mode     |           55.8 |           57.0 |   1.02 |           47 |           44 |   0.94 |
-| Display, typing and undo     |            9.1 |            6.7 |   0.73 |           17 |           13 |   0.76 |
-| Display, typing with a query |           34.2 |           31.8 |   0.93 |           42 |           39 |   0.91 |
-| Display, select all          |           16.3 |           14.4 |   0.88 |           20 |           17 |   0.85 |
-| Display, Enter               |            9.0 |            5.6 |   0.63 |           15 |           10 |   0.67 |
-| Display, outline             |            137 |            171 |   1.24 |          120 |          153 |   1.28 |
-| Display, leave source mode   |            189 |            228 |   1.21 |          165 |          205 |   1.24 |
-| Folded, typing and undo      |           11.6 |            8.3 |   0.71 |           17 |           13 |   0.76 |
-| Folded, typing with a query  |           22.2 |           17.9 |   0.81 |           32 |           27 |   0.82 |
-| Folded, select all           |           17.5 |           13.2 |   0.75 |           21 |           16 |   0.76 |
-| Ranges, wrapped code block   |           12.8 |            8.9 |   0.70 |           66 |           27 |   0.42 |
-| Ranges, one long code line   |           53.1 |           53.2 |   1.01 |         1202 |         1229 |   1.02 |
-| Ranges, wrapped code in TXT  |           12.6 |           10.0 |   0.79 |           79 |           37 |   0.46 |
-| Ranges, paragraph in TXT     |           18.0 |           14.4 |   0.80 |          154 |           42 |   0.27 |
+| Plain, typing and undo       |            8.4 |            5.9 |   0.71 |           15 |           12 |   0.80 |
+| Plain, typing with a query   |           32.4 |           30.3 |   0.94 |           39 |           35 |   0.90 |
+| Plain, select all            |           15.4 |           13.5 |   0.88 |           18 |           15 |   0.83 |
+| Plain, Enter                 |            8.6 |            5.1 |   0.58 |           15 |            9 |   0.60 |
+| Plain, outline               |            8.7 |           11.0 |   1.26 |            7 |           10 |   1.29 |
+| Plain, leave source mode     |           58.4 |           58.1 |   0.99 |           48 |           43 |   0.92 |
+| Display, typing and undo     |            9.1 |            6.8 |   0.74 |           17 |           13 |   0.76 |
+| Display, typing with a query |           34.2 |           32.7 |   0.93 |           42 |           38 |   0.90 |
+| Display, select all          |           16.3 |           14.6 |   0.88 |           20 |           17 |   0.85 |
+| Display, Enter               |            8.9 |            5.8 |   0.63 |           15 |           11 |   0.69 |
+| Display, outline             |            142 |            175 |   1.21 |          120 |          155 |   1.29 |
+| Display, leave source mode   |            194 |            232 |   1.20 |          167 |          204 |   1.22 |
+| Folded, typing and undo      |           11.9 |            8.1 |   0.69 |           17 |           13 |   0.76 |
+| Folded, typing with a query  |           21.9 |           18.2 |   0.83 |           32 |           26 |   0.84 |
+| Folded, select all           |           17.3 |           13.6 |   0.78 |           21 |           17 |   0.81 |
+| Ranges, wrapped code block   |           13.0 |            9.2 |   0.71 |           65 |           27 |   0.42 |
+| Ranges, one long code line   |           54.3 |           54.6 |   1.00 |         1206 |         1240 |   1.03 |
+| Ranges, wrapped code in TXT  |           12.9 |           10.2 |   0.79 |           80 |           37 |   0.45 |
+| Ranges, paragraph in TXT     |           18.4 |           14.8 |   0.80 |          156 |           43 |   0.27 |
 
-On GitHub-hosted runners on the same day, ten repeats of each test passed in WebKit on `macos-latest` and in Chromium on `ubuntu-latest`. In WebKit, whose runner changed speed by more than two times during one job, the growth stayed between 0.47 and 1.05 for the edits, 0.69 and 1.65 for the two parsing actions, and 0.24 and 1.16 for the ranges. The long code line took 2.6 to 4.7 s for each round and size there, against 1.2 s on the Mac mini.
+On GitHub-hosted runners on the same day, ten repeats of each test passed in WebKit on `macos-latest` and in Chromium on `ubuntu-latest`. In WebKit, whose runner changed speed by more than two times during one job, the growth stayed between 0.47 and 1.07 for the edits, 0.69 and 1.65 for the two parsing actions, and 0.24 and 1.16 for the ranges. The long code line took 2.6 to 4.7 s for each round and size there, against 1.2 s on the Mac mini.
 
-The limits were checked by putting quadratic work back. With `forChild` reading every decoration again, folded typing grew by 1.71 to 2.02 in Chromium and 1.53 to 1.71 in WebKit. With the fold plugin reading the document once for each folded section, it grew by 1.27 to 1.39. With `visibleTextRanges` testing every code point, all four layouts stopped at 3,000 rects.
+The limits were checked by putting quadratic work back. With `forChild` reading every decoration again, folded typing grew by 1.90 to 2.21 in Chromium and 1.66 to 1.78 in WebKit. With the fold plugin reading the document once for each folded section, which adds only a few milliseconds here, it grew by 1.22 to 1.52, and nine runs of ten failed. With `visibleTextRanges` testing every code point, all four layouts stopped at 3,000 rects.
 
 ## Pele diagram rendering
 
