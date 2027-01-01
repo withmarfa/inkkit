@@ -4,7 +4,7 @@ import { editorViewCtx } from '@milkdown/kit/core'
 import type { Ctx } from '@milkdown/kit/ctx'
 import type { Node as ProseNode } from '@milkdown/kit/prose/model'
 import { TextSelection } from '@milkdown/kit/prose/state'
-import { AddMarkStep } from '@milkdown/kit/prose/transform'
+import { AddMarkStep, RemoveMarkStep } from '@milkdown/kit/prose/transform'
 import { InkKitEditor, type FormatCommand } from '../src/index'
 
 async function run(
@@ -252,22 +252,59 @@ test.each(reversed)(
     }),
 )
 
-test('undoing and redoing a removal around a comment takes the same work each time', () =>
-  run((editor) => {
-    editor.loadDocument({ ...input, text: '**a <!-- c --> b**\n' })
-    format(editor, 'bold', 'a  b')
-    const added = vi.spyOn(AddMarkStep.prototype, 'apply')
-    const calls: number[] = []
-    for (let round = 0; round < 4; round++) {
-      added.mockClear()
-      editor.undo()
-      calls.push(added.mock.calls.length)
-      editor.redo()
-    }
-    added.mockRestore()
-    expect(calls[0]).toBeGreaterThan(0)
-    expect(new Set(calls).size).toBe(1)
-  }))
+const repeated: Array<
+  [string, (editor: InkKitEditor) => void, string, string]
+> = [
+  [
+    'removing bold around a comment',
+    (editor) => format(editor, 'bold', 'a  b'),
+    '**a <!-- c --> b**\r\n',
+    'a <!-- c --> b\r\n',
+  ],
+  [
+    'replacing subscript with superscript',
+    (editor) => format(editor, 'superscript', 'b'),
+    'a <sub>b</sub> c\r\n',
+    'a <sup>b</sup> c\r\n',
+  ],
+  [
+    'typing in an address',
+    (editor) => {
+      const { snapshotId, text } = editor.textSnapshot()
+      const at = text.indexOf('bc')
+      editor.selectTextRange({ snapshotId, from: at, to: at })
+      editor.insertText('x', 1)
+    },
+    'https://example.com/abc\r\n',
+    'https://example.com/axbc\r\n',
+  ],
+]
+
+test.each(repeated)(
+  'undoing and redoing takes the same work each time after %s',
+  (_label, edit, source, edited) =>
+    run((editor, _ctx, _root, errors) => {
+      editor.loadDocument({ ...input, text: source })
+      edit(editor)
+      const added = vi.spyOn(AddMarkStep.prototype, 'apply')
+      const removed = vi.spyOn(RemoveMarkStep.prototype, 'apply')
+      const calls: number[] = []
+      for (let round = 0; round < 6; round++) {
+        added.mockClear()
+        removed.mockClear()
+        editor.undo()
+        expect(editor.snapshot()).toMatchObject({ text: source, dirty: false })
+        editor.redo()
+        expect(editor.snapshot().text).toBe(edited)
+        calls.push(added.mock.calls.length + removed.mock.calls.length)
+      }
+      added.mockRestore()
+      removed.mockRestore()
+      expect(calls[0]).toBeGreaterThan(0)
+      expect(new Set(calls).size).toBe(1)
+      expect(errors).toEqual([])
+    }),
+)
 
 // A space at the end of formatted text is saved, and reopens, outside it.
 function words(ctx: Ctx): string[] {

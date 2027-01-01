@@ -1,5 +1,5 @@
 diff --git a/dist/index.cjs b/dist/index.cjs
-index 095c7db7faf0cb0d2a51b82a27ad9aff4798af95..f99640d8fac066b470327be3d297227a0fc8fc7e 100644
+index 095c7db7faf0cb0d2a51b82a27ad9aff4798af95..92ce7ba25428993350c3d57fa05d927579f6fb20 100644
 --- a/dist/index.cjs
 +++ b/dist/index.cjs
 @@ -453,7 +453,7 @@ var AddMarkStep = function (_Step) {
@@ -31,7 +31,39 @@ index 095c7db7faf0cb0d2a51b82a27ad9aff4798af95..f99640d8fac066b470327be3d297227a
        });
        return steps.length == 1 ? steps[0] : new MarkSetStep(steps);
      }
-@@ -981,7 +981,7 @@ function contentBetween(doc, from, to) {
+@@ -642,22 +642,26 @@ var MarkSetStep = function (_Step3) {
+   }, {
+     key: "invert",
+     value: function invert(doc) {
+-      var steps = [];
++      var inverted = [];
+       var _iterator3 = _createForOfIteratorHelper(this.steps),
+         _step3;
+       try {
+         for (_iterator3.s(); !(_step3 = _iterator3.n()).done;) {
+           var step = _step3.value;
+-          var inv = step.invert(doc);
+-          if (inv instanceof MarkSetStep) inv.steps.forEach(function (s) {
+-            return steps.push(s);
+-          });else steps.push(inv);
++          inverted.push(step.invert(doc));
++          doc = step.apply(doc).doc;
+         }
+       } catch (err) {
+         _iterator3.e(err);
+       } finally {
+         _iterator3.f();
+       }
++      var steps = [];
++      inverted.reverse().forEach(function (inv) {
++        if (inv instanceof MarkSetStep) inv.steps.forEach(function (s) {
++          return steps.push(s);
++        });else steps.push(inv);
++      });
+       return new MarkSetStep(steps);
+     }
+   }, {
+@@ -981,7 +985,7 @@ function contentBetween(doc, from, to) {
  function _addMark(tr, from, to, mark) {
    var added = [];
    tr.doc.nodesBetween(from, to, function (node, pos, parent) {
@@ -40,7 +72,7 @@ index 095c7db7faf0cb0d2a51b82a27ad9aff4798af95..f99640d8fac066b470327be3d297227a
      var marks = node.marks;
      if (!mark.isInSet(marks) && parent.type.allowsMarkType(mark.type)) {
        var start = Math.max(pos, from),
-@@ -997,7 +997,7 @@ function _removeMark(tr, from, to, mark) {
+@@ -997,7 +1001,7 @@ function _removeMark(tr, from, to, mark) {
    var matched = [],
      step = 0;
    tr.doc.nodesBetween(from, to, function (node, pos) {
@@ -49,7 +81,7 @@ index 095c7db7faf0cb0d2a51b82a27ad9aff4798af95..f99640d8fac066b470327be3d297227a
      step++;
      var toRemove = null;
      if (mark instanceof prosemirrorModel.MarkType) {
-@@ -1472,7 +1472,7 @@ var Fitter = function () {
+@@ -1472,7 +1476,7 @@ var Fitter = function () {
                parent: parent,
                wrap: _wrap
              };
@@ -59,7 +91,7 @@ index 095c7db7faf0cb0d2a51b82a27ad9aff4798af95..f99640d8fac066b470327be3d297227a
          }
        }
 diff --git a/dist/index.js b/dist/index.js
-index bc7027cb5ae7e6305434391eee1d61c717ebd3f2..e167084b2d77bd6cb39c9ef88df22cf40d64bbcf 100644
+index bc7027cb5ae7e6305434391eee1d61c717ebd3f2..bfe624333871250d58647d009d415cdf59b0f62c 100644
 --- a/dist/index.js
 +++ b/dist/index.js
 @@ -560,7 +560,7 @@ class AddMarkStep extends Step {
@@ -91,7 +123,23 @@ index bc7027cb5ae7e6305434391eee1d61c717ebd3f2..e167084b2d77bd6cb39c9ef88df22cf4
                  pushMarkStep(AddMarkStep, Math.max(this.from, pos), Math.min(this.to, pos + node.nodeSize), this.mark, steps);
          });
          return steps.length == 1 ? steps[0] : new MarkSetStep(steps);
-@@ -1072,7 +1072,7 @@ function contentBetween(doc, from, to) {
+@@ -711,9 +711,13 @@ class MarkSetStep extends Step {
+         return this.steps.reduce((m, s) => m.compose(s.touchedMap()), StepMap.empty);
+     }
+     invert(doc) {
+-        let steps = [];
++        let inverted = [];
+         for (let step of this.steps) {
+-            let inv = step.invert(doc);
++            inverted.push(step.invert(doc));
++            doc = step.apply(doc).doc;
++        }
++        let steps = [];
++        for (let inv of inverted.reverse()) {
+             if (inv instanceof MarkSetStep)
+                 inv.steps.forEach(s => steps.push(s));
+             else
+@@ -1072,7 +1076,7 @@ function contentBetween(doc, from, to) {
  function addMark(tr, from, to, mark) {
      let added = [];
      tr.doc.nodesBetween(from, to, (node, pos, parent) => {
@@ -100,7 +148,7 @@ index bc7027cb5ae7e6305434391eee1d61c717ebd3f2..e167084b2d77bd6cb39c9ef88df22cf4
              return;
          let marks = node.marks;
          if (!mark.isInSet(marks) && parent.type.allowsMarkType(mark.type)) {
-@@ -1085,7 +1085,7 @@ function addMark(tr, from, to, mark) {
+@@ -1085,7 +1089,7 @@ function addMark(tr, from, to, mark) {
  function removeMark(tr, from, to, mark) {
      let matched = [], step = 0;
      tr.doc.nodesBetween(from, to, (node, pos) => {
@@ -109,7 +157,7 @@ index bc7027cb5ae7e6305434391eee1d61c717ebd3f2..e167084b2d77bd6cb39c9ef88df22cf4
              return;
          step++;
          let toRemove = null;
-@@ -1649,8 +1649,8 @@ class Fitter {
+@@ -1649,8 +1653,8 @@ class Fitter {
                      else if (pass == 2 && first && (wrap = match.findWrapping(first.type)))
                          return { sliceDepth, frontierDepth, parent, wrap };
                      // Don't continue looking further up if the parent node
@@ -145,7 +193,7 @@ index 9589445039869049faf78a8c69455175d84edf02..0c5c6988ad27b19e47f34c6f657068a6
      let toRemove = null
      if (mark instanceof MarkType) {
 diff --git a/src/mark_step.ts b/src/mark_step.ts
-index 0bceeb50d56390b591ea46543380989bd5afc38d..a482d172f6ad98aee23b799918a3d8e4176379d1 100644
+index 0bceeb50d56390b591ea46543380989bd5afc38d..48cd2b7c0e1a931f004a8c33feaa02921d6fac77 100644
 --- a/src/mark_step.ts
 +++ b/src/mark_step.ts
 @@ -31,7 +31,8 @@ export class AddMarkStep extends Step {
@@ -179,6 +227,24 @@ index 0bceeb50d56390b591ea46543380989bd5afc38d..a482d172f6ad98aee23b799918a3d8e4
          pushMarkStep(AddMarkStep, Math.max(this.from, pos), Math.min(this.to, pos + node.nodeSize), this.mark, steps)
      })
      return steps.length == 1 ? steps[0] : new MarkSetStep(steps)
+@@ -187,9 +189,15 @@ class MarkSetStep extends Step {
+   }
+ 
+   invert(doc: Node): Step {
+-    let steps: (AddMarkStep | RemoveMarkStep)[] = []
++    let inverted: Step[] = []
+     for (let step of this.steps) {
+-      let inv = step.invert(doc)
++      inverted.push(step.invert(doc))
++      doc = step.apply(doc).doc!
++    }
++    // The last step is undone first. In any other order, steps over the same text
++    // would each restore it, and multiply with each undo and redo.
++    let steps: (AddMarkStep | RemoveMarkStep)[] = []
++    for (let inv of inverted.reverse()) {
+       if (inv instanceof MarkSetStep) inv.steps.forEach(s => steps.push(s))
+       else steps.push(inv as AddMarkStep | RemoveMarkStep)
+     }
 diff --git a/src/replace.ts b/src/replace.ts
 index 5e89eea3e8b6f24afd355bbe393bfe51d5fabb79..efb328d6973cd6bbd9217c34f5bb3f8c71e2cd89 100644
 --- a/src/replace.ts
