@@ -2,10 +2,14 @@ import { expect, test, type Page } from '@playwright/test'
 
 const small = 1000
 const large = 4000
-const rounds = 3
 const target = 'Paragraph 501'
 type Mode = 'plain' | 'display' | 'folded'
-type Timings = Record<string, number>
+
+declare global {
+  interface Window {
+    sourceKey: () => void
+  }
+}
 
 async function open(page: Page, size: number, mode: Mode) {
   await page.goto('/?fixture=everyday&configuration=minimal&observe=false')
@@ -36,59 +40,48 @@ async function open(page: Page, size: number, mode: Mode) {
   )
 }
 
-const edits = (page: Page, times: number): Promise<Timings> =>
-  page.evaluate(
-    async ({ target, times }) => {
-      const api = window.inkkitPlayground
-      const result: Record<string, number> = {}
-      const timed = async (name: string, action: () => Promise<unknown>) => {
-        const start = performance.now()
-        for (let i = 0; i < times; i++) await action()
-        result[name] = performance.now() - start
-      }
-      const find = (text: string) => api.operation('find', { text })
+const find =
+  (...texts: string[]) =>
+  (page: Page) =>
+    page.evaluate(async (texts) => {
+      for (const text of texts)
+        await window.inkkitPlayground.operation('find', { text })
       // A section a find opens has not been seen until the browser paints it, and no edit changes it before then.
-      const painted = () =>
-        new Promise<void>((resolve) =>
-          requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
-        )
-      const edit = async () => {
-        await api.operation('insertText', { text: 'x' })
-        await api.operation('undo', {})
-      }
-      await find(target)
-      await find('')
-      await painted()
-      await timed('typing', edit)
-      await find('alpha')
-      await painted()
-      await timed('findTyping', edit)
-      await find('')
-      const { snapshotId, text } = (await api.operation(
-        'textSnapshot',
-        {},
-      )) as { snapshotId: string; text: string }
-      const select = (to: number) =>
-        api.operation('selectTextRange', {
+      await new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+      )
+    }, texts)
+
+const type = (page: Page, times: number) =>
+  page.evaluate(async (times) => {
+    const api = window.inkkitPlayground
+    const start = performance.now()
+    for (let i = 0; i < times; i++) {
+      await api.operation('insertText', { text: 'x' })
+      await api.operation('undo', {})
+    }
+    return performance.now() - start
+  }, times)
+
+const selectAll = (page: Page, times: number) =>
+  page.evaluate(async (times) => {
+    const api = window.inkkitPlayground
+    const { snapshotId, text } = (await api.operation('textSnapshot', {})) as {
+      snapshotId: string
+      text: string
+    }
+    const start = performance.now()
+    for (let i = 0; i < times; i++)
+      for (const to of [text.length, 0])
+        await api.operation('selectTextRange', {
           range: { snapshotId, from: 0, to },
           options: { focus: false },
         })
-      await timed('selectAll', async () => {
-        await select(text.length)
-        await select(0)
-      })
-      return result
-    },
-    { target, times },
-  )
+    return performance.now() - start
+  }, times)
 
-// The key's own handling, which ends in a layout. The wait for the next frame, up to 17 ms at any size, would hide it.
-async function enter(page: Page, times: number): Promise<Timings> {
-  await page.evaluate(async (target) => {
-    const api = window.inkkitPlayground
-    await api.operation('find', { text: target })
-    await api.operation('find', { text: '' })
-  }, target)
+// Only the key's own handling: the wait for the next frame, up to 17 ms at any size, would hide it.
+async function enter(page: Page, times: number) {
   let total = 0
   for (let i = 0; i < times; i++) {
     const before = await page.evaluate(() => {
@@ -121,65 +114,82 @@ async function enter(page: Page, times: number): Promise<Timings> {
     expect(text).not.toBe(before)
     total += elapsed
   }
-  return { enter: total }
+  return total
 }
 
-const sourceMode = (page: Page, times: number): Promise<Timings> =>
-  page.evaluate(
-    async ({ target, times }) => {
-      const api = window.inkkitPlayground
-      const result = { headings: 0, sourceToFormatted: 0 }
-      const timed = async (
-        name: keyof typeof result,
-        action: () => Promise<unknown>,
-      ) => {
-        const start = performance.now()
-        await action()
-        result[name] += performance.now() - start
-      }
-      await api.operation('editingMode', { mode: 'source' })
+const sourceMode = (page: Page) =>
+  page.evaluate(async (target) => {
+    await window.inkkitPlayground.operation('editingMode', { mode: 'source' })
+    window.sourceKey = () => {
       const input =
         document.querySelector<HTMLTextAreaElement>('.inkkit-plain')!
       const at = input.value.indexOf(target)
+      const key = { inputType: 'insertText', data: 'x', bubbles: true }
       input.setSelectionRange(at, at)
-      const sourceKey = (text: string) => {
-        input.dispatchEvent(
-          new InputEvent('beforeinput', {
-            inputType: 'insertText',
-            data: text,
-            bubbles: true,
-          }),
-        )
-        input.setRangeText(
-          text,
-          input.selectionStart,
-          input.selectionEnd,
-          'end',
-        )
-        input.dispatchEvent(
-          new InputEvent('input', {
-            inputType: 'insertText',
-            data: text,
-            bubbles: true,
-          }),
-        )
-      }
-      for (let i = 0; i < 3 * times; i++) {
-        sourceKey('x')
-        await timed('headings', () => api.operation('headings', {}))
-      }
-      for (let i = 0; i < times; i++) {
-        sourceKey('y')
-        await timed('sourceToFormatted', () =>
-          api.operation('editingMode', { mode: 'formatted' }),
-        )
-        await api.operation('editingMode', { mode: 'source' })
-      }
+      input.dispatchEvent(new InputEvent('beforeinput', key))
+      input.setRangeText('x', at, at, 'end')
+      input.dispatchEvent(new InputEvent('input', key))
+    }
+  }, target)
+
+const headings = (page: Page, times: number) =>
+  page.evaluate(async (times) => {
+    const start = performance.now()
+    for (let i = 0; i < times; i++) {
+      window.sourceKey()
+      await window.inkkitPlayground.operation('headings', {})
+    }
+    return performance.now() - start
+  }, times)
+
+const sourceToFormatted = (page: Page, times: number) =>
+  page.evaluate(async (times) => {
+    const api = window.inkkitPlayground
+    let total = 0
+    for (let i = 0; i < times; i++) {
+      window.sourceKey()
+      const start = performance.now()
       await api.operation('editingMode', { mode: 'formatted' })
-      return result
-    },
-    { target, times },
-  )
+      total += performance.now() - start
+      await api.operation('editingMode', { mode: 'source' })
+    }
+    return total
+  }, times)
+
+interface Action {
+  prepare: (page: Page) => Promise<unknown>
+  sample: (page: Page, times: number) => Promise<number>
+  rounds: number
+  limit: number
+}
+
+// With nothing wrong, an edit comes to less than 1 and parsing the whole note to about 1.3.
+const edits: Record<string, Action> = {
+  typing: { prepare: find(target, ''), sample: type, rounds: 10, limit: 1.25 },
+  findTyping: {
+    prepare: find(target, 'alpha'),
+    sample: type,
+    rounds: 7,
+    limit: 1.25,
+  },
+  selectAll: {
+    prepare: find(''),
+    sample: selectAll,
+    rounds: 5,
+    limit: 1.25,
+  },
+}
+// Not in the folded run: source mode opens every fold, and a new block rebuilds the fold decorations, where `DecorationSet.create` in prosemirror-view 1.42.9 reads all of them for each block.
+const unfolded: Record<string, Action> = {
+  enter: { prepare: find(target, ''), sample: enter, rounds: 5, limit: 1.25 },
+  headings: { prepare: sourceMode, sample: headings, rounds: 5, limit: 2 },
+  sourceToFormatted: {
+    prepare: sourceMode,
+    sample: sourceToFormatted,
+    rounds: 3,
+    limit: 2,
+  },
+}
 
 for (const mode of ['plain', 'display', 'folded'] as const) {
   const title = `long-note editing avoids quadratic interactive work${
@@ -190,40 +200,29 @@ for (const mode of ['plain', 'display', 'folded'] as const) {
     }[mode]
   }`
   test(title, async ({ page, context }) => {
-    test.setTimeout(90_000)
+    test.setTimeout(120_000)
     const notes = [
       { size: small, page },
       { size: large, page: await context.newPage() },
     ]
     for (const note of notes) await open(note.page, note.size, mode)
-    const samples: Record<string, { small: number[]; large: number[] }> = {}
-    // Source mode opens every fold, so the folded run leaves it out. It leaves out Enter too: a new block rebuilds the fold decorations, and `DecorationSet.create` in prosemirror-view 1.42.9 reads all of them for each block.
-    for (const phase of mode === 'folded'
-      ? [edits]
-      : [edits, enter, sourceMode])
+    for (const [name, { prepare, sample, rounds, limit }] of Object.entries(
+      mode === 'folded' ? edits : { ...edits, ...unfolded },
+    )) {
+      const samples: Record<number, number[]> = { [small]: [], [large]: [] }
+      for (const { page } of notes) await prepare(page)
+      // Four times on the small note for each time on the large one: linear work takes both equally long, and quadratic work takes the large one four times as long.
       for (let round = 0; round < rounds; round++)
         for (const { size, page } of notes)
-          for (const [name, ms] of Object.entries(
-            await phase(page, large / size),
-          ))
-            (samples[name] ??= { small: [], large: [] })[
-              size === small ? 'small' : 'large'
-            ].push(Math.round(ms * 10) / 10)
-    // The large note does each action once for every four times on the small one. Linear work then takes both equally long, and quadratic work takes the large one four times as long. The lowest round leaves out a pause on the runner.
-    const growth = Object.fromEntries(
-      Object.entries(samples).map(([name, { small, large }]) => [
-        name,
-        Math.round((Math.min(...large) / Math.min(...small)) * 100) / 100,
-      ]),
-    )
-    if (process.env.INKKIT_SCALING_REPORT)
-      console.log(
-        `${mode} ${test.info().project.name} ${JSON.stringify({ growth, samples })}`,
-      )
-    // With nothing wrong, parsing the whole note comes to about 1.3 and the edits to under 1.
-    for (const [name, ratio] of Object.entries(growth))
-      expect(ratio, `${name}: ${JSON.stringify(samples[name])}`).toBeLessThan(
-        name === 'headings' || name === 'sourceToFormatted' ? 2 : 1.25,
-      )
+          samples[size]!.push(await sample(page, large / size))
+      // A pause on the runner lengthens some rounds and never shortens one.
+      const growth = Math.min(...samples[large]!) / Math.min(...samples[small]!)
+      const report = `${name}: ${JSON.stringify(samples)}`
+      if (process.env.INKKIT_SCALING_REPORT)
+        console.log(
+          `${mode} ${test.info().project.name} ${growth.toFixed(2)} ${report}`,
+        )
+      expect(growth, report).toBeLessThan(limit)
+    }
   })
 }
