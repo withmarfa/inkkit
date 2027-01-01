@@ -394,7 +394,7 @@ Both engines now meet the 100 ms target on this fixture, and doubling the docume
 
 Both timing specs compare two sizes of document in the same run, so a slow runner slows both sides. Each measured action runs four times on the small document for each time on one four times as large. Linear work then takes both equally long, a growth of 1, and quadratic work takes the large one four times as long, a growth of 4. The two sizes take turns, and the lowest round of each counts, because a pause on the runner only ever lengthens a round. No limit is in milliseconds.
 
-`test/browser/long-note-scaling.spec.ts` runs three times, at 1,000 and 4,000 blocks: once as described here; once with `display.foldHeadings` and `display.codeLineNumbers` on and a code block every 500 paragraphs; and once with a heading every ten blocks and every section folded but the few the run edits (see [many folded sections](#many-folded-sections-20-november-2026)). It measures typing and its undo, the same with an active query, whole-text selection, a trusted Enter, outline reads in source mode and leaving source mode after an edit. The limit on growth is 1.25 for an edit, and 2 for the two actions that parse the note. It runs with the existing browser checks; there is no extra CI job. Focused command:
+`test/browser/long-note-scaling.spec.ts` runs three times, at 1,000 and 4,000 blocks: once as described here; once with `display.foldHeadings` and `display.codeLineNumbers` on and a code block every 500 paragraphs; and once with a heading every ten blocks and every section folded but the few the run edits (see [many folded sections](#many-folded-sections-20-november-2026)). It measures typing and its undo, the same with an active query, whole-text selection, a trusted Enter, outline reads in source mode and leaving source mode after an edit. The limit on growth is 1.25 for an edit, 1.75 for an outline read and 2 for leaving source mode, because parsing the whole note grows by about 1.3 with nothing wrong. It runs with the existing browser checks; there is no extra CI job. Focused command:
 
 ```sh
 pnpm exec playwright test --project=chromium test/browser/long-note-scaling.spec.ts
@@ -444,7 +444,7 @@ INKKIT_BROWSER_FIXTURE=built INKKIT_SCALING_REPORT=1 node scripts/test-browser.m
 
 On GitHub-hosted runners on the same day, ten repeats of each test passed in WebKit on `macos-latest` and in Chromium on `ubuntu-latest`. In WebKit, whose runner changed speed by more than two times during one job, the growth stayed between 0.47 and 1.05 for the edits, 0.69 and 1.65 for the two parsing actions, and 0.24 and 1.16 for the ranges. The long code line took 2.6 to 4.7 s for each round and size there, against 1.2 s on the Mac mini.
 
-The limits were checked by putting quadratic work back. With `forChild` reading every decoration again, folded typing grew by 1.83 to 2.02 in Chromium and 1.59 to 1.71 in WebKit. With the fold plugin reading the document once for each folded section, it grew by 1.27 to 1.39. With `visibleTextRanges` testing every code point, all four layouts stopped at 3,000 rects.
+The limits were checked by putting quadratic work back. With `forChild` reading every decoration again, folded typing grew by 1.71 to 2.02 in Chromium and 1.53 to 1.71 in WebKit. With the fold plugin reading the document once for each folded section, it grew by 1.27 to 1.39. With `visibleTextRanges` testing every code point, all four layouts stopped at 3,000 rects.
 
 ## Pele diagram rendering
 

@@ -181,12 +181,12 @@ function actions(mode: Mode): Record<string, Action> {
   return {
     ...edits,
     enter: { prepare: find(target, ''), sample: enter, rounds: 5, limit: 1.25 },
-    // A plain note is parsed in part, so quickly that a garbage collection doubles some rounds.
+    // A plain note is parsed only in part, so a round is short enough for one pause to double it.
     headings: {
       prepare: sourceMode,
       sample: headings,
       rounds: mode === 'plain' ? 15 : 5,
-      limit: 2,
+      limit: 1.75,
     },
     sourceToFormatted: {
       prepare: sourceMode,
