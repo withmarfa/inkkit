@@ -163,7 +163,6 @@ interface Action {
   limit: number
 }
 
-// With nothing wrong, an edit comes to less than 1 and parsing the whole note to about 1.3.
 const edits: Record<string, Action> = {
   typing: { prepare: find(target, ''), sample: type, rounds: 10, limit: 1.25 },
   findTyping: {
@@ -172,23 +171,30 @@ const edits: Record<string, Action> = {
     rounds: 7,
     limit: 1.25,
   },
-  selectAll: {
-    prepare: find(''),
-    sample: selectAll,
-    rounds: 5,
-    limit: 1.25,
-  },
+  selectAll: { prepare: find(''), sample: selectAll, rounds: 7, limit: 1.25 },
 }
-// Not in the folded run: source mode opens every fold, and a new block rebuilds the fold decorations, where `DecorationSet.create` in prosemirror-view 1.42.9 reads all of them for each block.
-const unfolded: Record<string, Action> = {
-  enter: { prepare: find(target, ''), sample: enter, rounds: 5, limit: 1.25 },
-  headings: { prepare: sourceMode, sample: headings, rounds: 5, limit: 2 },
-  sourceToFormatted: {
-    prepare: sourceMode,
-    sample: sourceToFormatted,
-    rounds: 3,
-    limit: 2,
-  },
+
+// With nothing wrong, an edit comes to less than 1 and parsing the whole note to about 1.3.
+function actions(mode: Mode): Record<string, Action> {
+  // Source mode opens every fold, and a new block rebuilds the fold decorations, where `DecorationSet.create` in prosemirror-view 1.42.9 reads all of them for each block.
+  if (mode === 'folded') return edits
+  return {
+    ...edits,
+    enter: { prepare: find(target, ''), sample: enter, rounds: 5, limit: 1.25 },
+    // A plain note is parsed in part, so quickly that a garbage collection doubles some rounds.
+    headings: {
+      prepare: sourceMode,
+      sample: headings,
+      rounds: mode === 'plain' ? 15 : 5,
+      limit: 2,
+    },
+    sourceToFormatted: {
+      prepare: sourceMode,
+      sample: sourceToFormatted,
+      rounds: 3,
+      limit: 2,
+    },
+  }
 }
 
 for (const mode of ['plain', 'display', 'folded'] as const) {
@@ -207,7 +213,7 @@ for (const mode of ['plain', 'display', 'folded'] as const) {
     ]
     for (const note of notes) await open(note.page, note.size, mode)
     for (const [name, { prepare, sample, rounds, limit }] of Object.entries(
-      mode === 'folded' ? edits : { ...edits, ...unfolded },
+      actions(mode),
     )) {
       const samples: Record<number, number[]> = { [small]: [], [large]: [] }
       for (const { page } of notes) await prepare(page)

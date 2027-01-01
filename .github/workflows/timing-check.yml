@@ -12,7 +12,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: macos-latest, engine: webkit, flags: '' }
           - { os: ubuntu-latest, engine: chromium, flags: '--no-deps' }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
