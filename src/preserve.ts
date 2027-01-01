@@ -167,7 +167,10 @@ export class Preservation {
     for (let index = 0; index < doc.childCount; index++) {
       const node = doc.child(index)
       const before = this.baseline.child(index)
-      if (node !== before && (!node.eq(before) || this.movement.carries(node)))
+      if (
+        node !== before &&
+        (!node.eq(before) || this.movement.carries(node, before))
+      )
         return false
     }
     return true

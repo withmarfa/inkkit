@@ -1,4 +1,5 @@
 import { ctxOf } from './editor-access'
+import { edit } from './edit-source'
 import { expect, test } from 'vitest'
 import { editorViewCtx } from '@milkdown/kit/core'
 import { InkKitEditor } from '../src/index'
@@ -469,3 +470,28 @@ for (const [prefix, continuation] of [
     }
   }
 }
+
+test.each([
+  ['a paragraph', 'buy milk', 'xa\\\nbuy milk'],
+  ['a CRLF paragraph', '**buy** milk\r\n', 'xa\\\r\n**buy** milk\r\n'],
+  ['a list item', '* buy milk\n* eggs\n', '* xa\\\n  buy milk\n* eggs\n'],
+  ['a task', '- [ ] **buy** milk\n', '- [ ] xa\\\n  **buy** milk\n'],
+  [
+    'a line with a reference link',
+    '[buy] milk\n\n[buy]: https://example.org\n',
+    'xa\\\n[buy] milk\n\n[buy]: https://example.org\n',
+  ],
+])(
+  'undoing text typed above a new line break at the start of %s, then the break, keeps every letter',
+  async (_, source, saved) => {
+    expect(
+      await edit(source, ({ editor, caret, key, type }) => {
+        caret('buy', 'before')
+        key('Enter', { shiftKey: true })
+        const { snapshotId } = editor.textSnapshot()
+        editor.selectTextRange({ snapshotId, from: 0, to: 0 })
+        type('xa')
+      }),
+    ).toBe(saved)
+  },
+)

@@ -19,15 +19,16 @@ export class MoveOrigins {
     private readonly blockForms: string[],
   ) {}
 
-  carries(node: ProseNode): boolean {
-    const moves = this.current
-    if (!moves) return false
-    let found = moves.has(node)
-    node.descendants((child) => {
-      found ||= moves.has(child)
-      return !found && !child.isTextblock
-    })
-    return found
+  // After Undo, a moved node that is the loaded document's own, back in its place, was not moved.
+  carries(node: ProseNode, before: ProseNode | null | undefined): boolean {
+    if (!this.current || node === before) return false
+    return (
+      this.current.has(node) ||
+      (!node.isTextblock &&
+        node.children.some((child, index) =>
+          this.carries(child, before?.maybeChild(index)),
+        ))
+    )
   }
 
   private originIndex(): WeakMap<ProseNode, number[]> {
@@ -153,8 +154,7 @@ export class MoveOrigins {
       if (
         position !== undefined &&
         this.blocks[position]!.form === current[index] &&
-        node !== this.baseline.child(position) &&
-        this.carries(node)
+        this.carries(node, this.baseline.child(position))
       )
         within.add(index)
     })

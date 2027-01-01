@@ -1,4 +1,5 @@
 import { ctxOf } from './editor-access'
+import { edit } from './edit-source'
 import { describe, expect, test } from 'vitest'
 import { editorViewCtx } from '@milkdown/kit/core'
 import { TextSelection } from '@milkdown/kit/prose/state'
@@ -883,3 +884,17 @@ describe('moves in the history of the note', () => {
     reopenings = []
   })
 })
+
+test.each(['\n', '\r\n'])(
+  'undoing a move past an empty item in a quoted list leaves the item as written: %j',
+  async (ending) => {
+    const moved = await edit(
+      '> - a\n> - \n> - c\n'.replaceAll('\n', ending),
+      ({ editor, caret }) => {
+        caret('a')
+        expect(editor.moveBlock('down')).toBe(true)
+      },
+    )
+    expect(moved).toMatch(/^> - .*\r?\n> - a\r?\n> - c\r?\n$/)
+  },
+)

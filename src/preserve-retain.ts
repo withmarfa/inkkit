@@ -37,6 +37,7 @@ import {
   widensGlued,
   retainText,
   retainBoundaryText,
+  retainBoxSpaces,
   rewrittenAddress,
   strikingTildes,
 } from './preserve-inline'
@@ -44,19 +45,18 @@ import { rowPipes, retainShortRow } from './preserve-table'
 import { retainLiteral, holdsLiteral } from './preserve-literal'
 import { PreservationRefusal } from './preserve-error'
 
-// A break written as trailing spaces takes in spaces or tabs before it, so it keeps that spelling only after other bytes such as `&#x20;`.
+// A break written as trailing spaces takes in spaces or tabs before it, so it keeps that spelling only after other bytes such as `&#x20;`. One that lost a space to a task's box has too few to follow anything else.
 function takesBlanks(
   kept: SourceNode | undefined,
   source: string,
   written: string,
 ): boolean {
-  return (
-    kept?.type === 'break' &&
-    /[ \t]$/.test(written) &&
-    /^[ \t]/.test(
-      source.slice(kept.position?.start.offset, kept.position?.end.offset),
-    )
+  if (kept?.type !== 'break' || !written) return false
+  const raw = source.slice(
+    kept.position?.start.offset,
+    kept.position?.end.offset,
   )
+  return /[ \t]$/.test(written) ? /^[ \t]/.test(raw) : /^ [\r\n]/.test(raw)
 }
 
 const blockOpener =
@@ -532,6 +532,11 @@ export function retainSource(
       )
         retainedSource = renumberItem(retainedSource, source, original, child)
       if (marker) retainedSource = relabel(retainedSource, [0], marker)
+      if (typeof before.checked === 'boolean' && original.type === 'paragraph')
+        retainedSource = retainBoxSpaces(
+          retainedSource,
+          source.slice(childStart, childEnd),
+        )
       previous =
         incoming.type !== 'list'
           ? undefined
