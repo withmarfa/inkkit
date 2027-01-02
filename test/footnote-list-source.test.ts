@@ -100,6 +100,17 @@ for (const [name, source, body, saved] of [
     expect(await edit(source, body)).toBe(saved)
   })
 
+// The writer changes a list's marker after another list, which only the whole document shows; `cross-check.ts` compares the two.
+test('quoting a list in a footnote after another list saves what the whole document saves', async () => {
+  const source = 'a[^1]\n\n- one\n\n[^1]: - two\n    - three\n\nend\n'
+  expect(
+    await edit(source, (session) => {
+      session.caret('two')
+      session.editor.format('quote')
+    }),
+  ).toBe('a[^1]\n\n- one\n\n[^1]: > * two\n    > * three\n\nend\n')
+})
+
 test('text composed in a list in a footnote changes only that text', async () => {
   expect(
     await edit(tight, async (session) => {

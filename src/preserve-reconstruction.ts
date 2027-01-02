@@ -23,12 +23,25 @@ import {
   signature,
   definesSource,
   positionalNode,
+  sameBlocks,
   withEnding,
 } from './preserve-shape'
 import { markerAt, relabel } from './preserve-list'
 import { type LoadedSource } from './preserve-source'
 import { type DefinitionContext } from './preserve-context'
 import { type MoveOrigins } from './preserve-moves'
+
+const definitionTypes = /^(?:reference|footnote)_definition$/
+const listTypes = /^(?:bullet|ordered)_list$/
+
+function holds(node: ProseNode, type: RegExp): boolean {
+  let found = type.test(node.type.name)
+  node.descendants((child) => {
+    found ||= type.test(child.type.name)
+    return !found
+  })
+  return found
+}
 
 export class Reconstruction {
   private linkEdits = false
@@ -435,28 +448,45 @@ export class Reconstruction {
     return runs
   }
 
-  // Run reading alone is valid only when every definition is a top-level block no run adds, changes or removes; otherwise changed blocks are read in the whole document's canonical Markdown.
+  // Run reading alone is valid only when every definition is a top-level block no run adds, changes or removes; otherwise changed blocks are read in the whole document's canonical Markdown. `footnoteBodies` lets a run change a footnote's body, since references depend on its label, unless an edited list also gains or loses blocks: the whole-document path can change its marker after another list.
   readAlone(
     doc: ProseNode,
     positions: Array<number | undefined>,
     runs: Run[],
+    footnoteBodies = false,
   ): boolean {
-    if (this.loaded.definitionSources === undefined) return false
-    return runs.every((run) => {
+    const { baseline, blocks, definitionSources } = this.loaded
+    if (definitionSources === undefined) return false
+    const footnotes = new Set<number>()
+    let reshapedList = false
+    const alone = runs.every((run) => {
       const from = run.previous === undefined ? 0 : run.previous + 1
       const to = run.next ?? doc.childCount
-      for (let index = from; index < to; index++)
-        if (Reconstruction.defines(doc.child(index))) return false
+      for (let index = from; index < to; index++) {
+        const node = doc.child(index)
+        const position = positions[index]
+        const before = position == null ? null : baseline.maybeChild(position)
+        reshapedList ||=
+          holds(node, listTypes) && !(before && sameBlocks(before, node))
+        if (!holds(node, definitionTypes)) continue
+        if (
+          !footnoteBodies ||
+          node.type.name !== 'footnote_definition' ||
+          !before?.sameMarkup(node) ||
+          node.children.some((child) => holds(child, definitionTypes))
+        )
+          return false
+        footnotes.add(position!)
+      }
       const first =
         run.previous === undefined ? 0 : positions[run.previous]! + 1
-      const last =
-        run.next === undefined
-          ? this.loaded.blocks.length
-          : positions[run.next]!
+      const last = run.next === undefined ? blocks.length : positions[run.next]!
       for (let index = first; index < last; index++)
-        if (definesSource(this.loaded.blocks[index]!.ast)) return false
+        if (!footnotes.has(index) && definesSource(blocks[index]!.ast))
+          return false
       return true
     })
+    return alone && !(reshapedList && footnotes.size)
   }
 
   runPieces(
@@ -485,16 +515,6 @@ export class Reconstruction {
       canonical,
       tree,
     )
-  }
-
-  private static defines(node: ProseNode): boolean {
-    let found = false
-    node.descendants((child) => {
-      if (/^(?:reference|footnote)_definition$/.test(child.type.name))
-        found = true
-      return !found
-    })
-    return found || /^(?:reference|footnote)_definition$/.test(node.type.name)
   }
 
   withLinkEdits<T>(run: () => T): T {

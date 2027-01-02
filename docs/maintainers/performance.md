@@ -1,5 +1,20 @@
 # Performance evidence
 
+## Typing in a footnote, 2 January 2027
+
+A Vitest test (jsdom, cross-check off) loaded a note of filler paragraphs with one footnote at its end, typed 12 letters in one place through `insertText('z', 1)`, each followed by `snapshot()`, and counted the characters that preservation parsed and wrote. Medians of the last nine letters, one run. Mac mini with an Apple M5 Pro, Node.js 26.15.1, Vitest 5.1.2. "Before" is this change's parent commit.
+
+| Where the letters go, by note length                  |            Before |       After |
+| ----------------------------------------------------- | ----------------: | ----------: |
+| A footnote's paragraph, 5,062 characters              |   14.9 ms, 25,396 | 1.1 ms, 349 |
+| A footnote's paragraph, 20,056 characters             |  52.0 ms, 100,366 | 0.9 ms, 349 |
+| A footnote's paragraph, 50,044 characters             | 135.2 ms, 250,306 | 1.1 ms, 349 |
+| A footnote's list item, 50,065 characters             | 127.9 ms, 250,432 | 1.4 ms, 475 |
+| A paragraph, after a footnote edit, 50,041 characters | 121.2 ms, 250,451 | 1.2 ms, 807 |
+| A paragraph, no footnote edit, 50,047 characters      |        0.8 ms, 58 |  0.7 ms, 58 |
+
+Before, a changed footnote counted as a changed definition, so the whole note was written and read five times for each letter, and for each later letter anywhere in the note. After, a footnote that keeps its label is read with the blocks beside it, as a quote is. An edit still reads the whole note when it adds or removes a footnote, or when it changes a footnote's body while a changed list gains or loses blocks, such as a new item in the footnote's own list. Changes count from the loaded note, so every later letter in the note then reads the whole note too, until the host loads it again. Browser engines and `WKWebView` were not measured.
+
 ## Typing with find open, 11 December 2026
 
 A Vitest test (jsdom, cross-check off) loaded one note with `loadDocument` and timed `insertText('x', 1)` seven times with no find session and seven times with one open on `tram`, then timed `find('tram')` and `find('t')`. The note repeats `The tram stops at the station by the river, and the tram driver waves to the crowd while it waits.` as paragraphs to at least 252,000 or 991,199 characters. Medians of the seven keystrokes; one run of each find. Mac mini with an Apple M4, Node.js 26.14.0, Vitest 5.0.3. "Before" is `main` at `7135fc9`.

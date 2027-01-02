@@ -31,6 +31,42 @@ test('Enter in an empty paragraph inside a callout adds a paragraph and keeps th
   expect(saved).toBe('> [!NOTE]\n> Body\n>\n> <br />\n>\n> <br />\n>\n> More\n')
 })
 
+for (const [name, body] of [
+  ['before its last paragraph', 'one\n\n    two\n'],
+  ['before its list', 'one\n\n    - two\n    - three\n'],
+  ['between its paragraphs', 'zero\n\n    one\n\n    two\n'],
+] as const)
+  for (const newline of ['\n', '\r\n'])
+    test(`Enter in a footnote's empty paragraph ${name} keeps the footnote whole (${JSON.stringify(newline)})`, async () => {
+      const source = `a[^1]\n\n[^1]: ${body}\nafter\n`
+      const saved = await edit(
+        source.replaceAll('\n', newline),
+        ({ caret, key, type }) => {
+          caret('one')
+          key('Enter')
+          key('Enter')
+          type('new')
+        },
+      )
+      expect(saved).toBe(
+        source
+          .replace('one\n', 'one\n\n    <br />\n\n    new\n')
+          .replaceAll('\n', newline),
+      )
+    })
+
+test('Enter in an empty last paragraph of a footnote leaves the footnote', async () => {
+  const source = 'a[^1]\n\n[^1]: one\n\n    two\n\nafter\n'
+  expect(
+    await edit(source, ({ caret, key, type }) => {
+      caret('two')
+      key('Enter')
+      key('Enter')
+      type('new')
+    }),
+  ).toBe(source.replace('two\n', 'two\n\nnew\n'))
+})
+
 for (const [source, typed, expected] of [
   ['word\n', '~~abc~~', 'word\\~\\~abc\\~\\~\n'],
   ['word\r\n', '~abc~d', 'word\\~abc\\~d\r\n'],

@@ -75,7 +75,7 @@ import {
   quoteBackspace,
   footnoteJoin,
   tableItemBackspace,
-  calloutEnter,
+  labelledEnter,
   lazyTagEnter,
   taskItemEnter,
   listItemEnter,
@@ -235,7 +235,7 @@ export async function createMilkdownEditor(
     .use(footnoteJoin)
     .use(tableItemBackspace)
     .use(lazyTagEnter)
-    .use(calloutEnter)
+    .use(labelledEnter)
     .use(literalKeys)
     .use(codeExit)
     .use(htmlSourceBlocks)

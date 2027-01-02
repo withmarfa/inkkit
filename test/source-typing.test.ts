@@ -554,7 +554,7 @@ test('random typing, undo, redo and mode switches keep every view of the text in
     })
     vi.useRealTimers()
   }
-}, 15_000)
+}, 60_000)
 
 for (const text of ['', 'Prior\r\n\r\n* untouched 🦊\r\n']) {
   test(

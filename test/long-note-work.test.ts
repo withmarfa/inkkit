@@ -26,6 +26,30 @@ test('typing beside a resolved footnote validates only its block', async () => {
   })
 })
 
+test('typing in a footnote, and then elsewhere, validates only the changed blocks', async () => {
+  const source =
+    Array.from({ length: 100 }, (_, i) => `Paragraph ${i}[^n${i}].`).join(
+      '\n\n',
+    ) +
+    '\n\n' +
+    Array.from(
+      { length: 100 },
+      (_, i) => `[^n${i}]: Note ${i}.\n\n    - Item ${i}.`,
+    ).join('\n\n') +
+    '\n'
+  await edit(source, ({ editor, caret, type }) => {
+    let expected = source
+    for (const text of ['Note 50', 'Item 50', 'Paragraph 20']) {
+      caret(text)
+      preservationWork.characters = 0
+      type('x')
+      expected = expected.replace(text, `${text}x`)
+      expect(editor.snapshot().text).toBe(expected)
+      expect(preservationWork.characters).toBeLessThan(1000)
+    }
+  })
+})
+
 test('an active query searches only changed blocks and does not search on selection changes', async () => {
   const source =
     Array.from({ length: 200 }, (_, i) => `Paragraph ${i} alpha.`).join(
