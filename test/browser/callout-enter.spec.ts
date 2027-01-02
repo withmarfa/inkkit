@@ -169,7 +169,7 @@ const edits: [string, string, string, boolean, string[], string, string][] = [
     '\nb',
     false,
     ['Enter', 'x'],
-    '> [!NOTE]\n> a\n>\n> ```\n> \n> x\n> ```\n>\n> b\n',
+    '> [!NOTE]\n> a\n>\n> ```\n>\n> x\n> ```\n>\n> b\n',
     'NOTE(p pre p)',
   ],
   [

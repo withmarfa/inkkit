@@ -236,22 +236,22 @@ export function authoredNeighbour(
   return marker ? { ordered: before.ordered, marker } : undefined
 }
 
-// A list's own spread can also count blank lines after its last item.
-export function loose(list: SourceNode, text: string): boolean {
-  const blank = (from?: number, to?: number) =>
-    from != null && to != null && /\n[ \t>]*\r?\n/.test(text.slice(from, to))
-  const gaps = (nodes: SourceNode[]) =>
-    nodes.some((node, index) =>
-      index
-        ? blank(
-            nodes[index - 1]!.position?.end.offset,
-            node.position?.start.offset,
-          )
-        : false,
+const blankBetween = (nodes: SourceNode[], text: string): boolean =>
+  nodes.some((node, index) => {
+    const from = nodes[index - 1]?.position?.end.offset
+    const to = node.position?.start.offset
+    return (
+      from != null && to != null && /\n[ \t>]*\r?\n/.test(text.slice(from, to))
     )
-  const items = list.children ?? []
-  return gaps(items) || items.some((item) => gaps(item.children ?? []))
-}
+  })
+
+// A list's own spread can also count blank lines after its last item.
+export const spaced = (list: SourceNode, text: string): boolean =>
+  blankBetween(list.children ?? [], text)
+
+export const loose = (list: SourceNode, text: string): boolean =>
+  spaced(list, text) ||
+  (list.children ?? []).some((item) => blankBetween(item.children ?? [], text))
 
 // In a quote, a list's range takes in the `>` of the blank lines after it, and so does its last item's; the content ends where the last block inside does.
 export function contentEnd(node: SourceNode): SourceNode {

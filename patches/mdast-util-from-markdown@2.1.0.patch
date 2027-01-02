@@ -1,0 +1,27 @@
+diff --git a/dev/lib/index.js b/dev/lib/index.js
+index 59b28c9fa3f48d437268648dd8bb93618b48109a..d3ecbd30b82c53884e4da87fdecbfa4f981d20c4 100644
+--- a/dev/lib/index.js
++++ b/dev/lib/index.js
+@@ -441,7 +441,8 @@ function compiler(options) {
+               tailEvent[1].type === types.blockQuotePrefix ||
+               tailEvent[1].type === types.blockQuotePrefixWhitespace ||
+               tailEvent[1].type === types.blockQuoteMarker ||
+-              tailEvent[1].type === types.listItemIndent
++              tailEvent[1].type === types.listItemIndent ||
++              tailEvent[1].type === 'gfmFootnoteDefinitionIndent'
+             ) {
+               // Empty
+             } else {
+diff --git a/lib/index.js b/lib/index.js
+index f7f6ef0d07043b0cf5b835ac1b7f9751d64ff90d..22e798f64865b2418b846e4b7939a21fd28889d4 100644
+--- a/lib/index.js
++++ b/lib/index.js
+@@ -389,7 +389,7 @@ function compiler(options) {
+               }
+               tailEvent[1].type = "lineEnding";
+               lineIndex = tailIndex;
+-            } else if (tailEvent[1].type === "linePrefix" || tailEvent[1].type === "blockQuotePrefix" || tailEvent[1].type === "blockQuotePrefixWhitespace" || tailEvent[1].type === "blockQuoteMarker" || tailEvent[1].type === "listItemIndent") {
++            } else if (tailEvent[1].type === "linePrefix" || tailEvent[1].type === "blockQuotePrefix" || tailEvent[1].type === "blockQuotePrefixWhitespace" || tailEvent[1].type === "blockQuoteMarker" || tailEvent[1].type === "listItemIndent" || tailEvent[1].type === "gfmFootnoteDefinitionIndent") {
+               // Empty
+             } else {
+               break;

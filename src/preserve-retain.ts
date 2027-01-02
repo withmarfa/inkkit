@@ -13,6 +13,7 @@ import {
   numbered,
   literals,
   literalForms,
+  strictLists,
 } from './preserve-shape'
 import {
   delimiterRowEnd,
@@ -29,6 +30,7 @@ import {
   itemMarker,
   authoredNeighbour,
   loose,
+  spaced,
 } from './preserve-list'
 import { liftedSource, retainParts } from './preserve-containers'
 import {
@@ -77,6 +79,15 @@ export function retainSource(
   siblings: readonly SourceNode[] = [after],
 ): string {
   after = authoredNesting(before, after)
+  // In a quote or a footnote, mdast-util-from-markdown 2.1.0 can count a blank line after the last item as spread, and the writer adds one before the next block.
+  if (
+    !strictLists &&
+    before.type === 'list' &&
+    after.type === 'list' &&
+    before.spread !== after.spread &&
+    spaced(before, source) === spaced(after, canonical)
+  )
+    after = { ...after, spread: before.spread }
   if (literals.has(after))
     return withEnding(
       retainLiteral(
@@ -198,8 +209,8 @@ export function retainSource(
       const closing = /^([ \t>]*)(`{3,}|~{3,})([ \t]*)$/.exec(
         lines.at(-1) ?? '',
       )
-      const originalLine =
-        (before.value ?? '').replace(/\r\n?/g, '\n').split('\n')[0] ?? ''
+      const originalLines = lf(before.value ?? '').split('\n')
+      const originalLine = originalLines[0]!
       // A fence whose code is empty or starts blank has no line to take the indent from but its closing one.
       const first = originalLine ? lines[0] : undefined
       const gutter =
@@ -208,6 +219,10 @@ export function retainSource(
           : first.endsWith(originalLine)
             ? first.slice(0, first.length - originalLine.length)
             : opening[1]!
+      // micromark-extension-gfm-footnote 2.1.0 takes no indent from a blank line, so spaces on one would be code.
+      const blank =
+        (before.value ? lines[originalLines.indexOf('')] : undefined) ??
+        gutter.trimEnd()
       const body = after.value
         ? after.value.replace(/\r\n?/g, '\n').split('\n')
         : []
@@ -222,7 +237,9 @@ export function retainSource(
         opening[1] +
         fence +
         opening[3] +
-        body.map((line) => lineEnding + gutter + line).join('') +
+        body
+          .map((line) => lineEnding + (line ? gutter + line : blank))
+          .join('') +
         (closing || body.length ? '' : opening[4]) +
         (closing
           ? lineEnding +
