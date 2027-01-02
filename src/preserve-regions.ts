@@ -51,7 +51,7 @@ export class RegionEdits {
       runs.some(
         (run) => run.previous === undefined && run.next === undefined,
       ) ||
-      !this.reconstruction.readAlone(doc, positions, runs)
+      !this.reconstruction.readAlone(doc, positions, runs, true)
     )
       return undefined
     let output = ''
