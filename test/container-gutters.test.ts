@@ -41,6 +41,7 @@ const pasted: [string, string, string, string][] = [
     '- one\n  - ay\n    c\n  - x\n',
   ],
   ['a quote after a paragraph', 'p\n\n> a\n', 'a', 'p\n\n> ay\n> c\n'],
+  ['a footnote', 'z[^1]\n\n[^1]: a\n', 'a', 'z[^1]\n\n[^1]: ay\n    c\n'],
   ['Unicode text', '> é😀\n> - x\n', '😀', '> é😀y\n> c\n> - x\n'],
 ]
 
@@ -52,6 +53,21 @@ for (const [name, source, after, saved] of pasted)
         await session.paste({ text: 'y\nc' })
       }),
     ).toBe(saved)
+  })
+
+for (const [name, source] of [
+  ['a quote', '>  ```\n>  a\n>\n>  b\n>  ```\n'],
+  ['an item', '- ```\n  a\n\n  b\n  ```\n'],
+  ['an item whose blank lines are indented', '- ```\n  a\n  \n  b\n  ```\n'],
+  ['a footnote', 'z[^1]\n\n[^1]: ```\n    a\n\n    b\n    ```\n'],
+] as const)
+  test(`typing in a code block in ${name} keeps its blank lines`, async () => {
+    expect(
+      await edit(source, (session) => {
+        session.caret('b')
+        session.type('y')
+      }),
+    ).toBe(source.replace('b', 'by'))
   })
 
 test('a pasted line break in a CRLF document carries its gutter and keeps its endings', async () => {
@@ -198,6 +214,15 @@ test('a new item with two lines keeps the indentation of both', async () => {
       await session.paste({ text: 'p\nq' })
     }),
   ).toBe('  * a\n  * p\n    q\n  * b\n')
+})
+
+test('joining a nested item with the one after it in a quoted list is saved', async () => {
+  expect(
+    await edit('> - a\n>   - b\n> - c\n>\n> > d\n', (session) => {
+      session.caret('b')
+      session.key('Delete')
+    }),
+  ).toContain('>   - bc\n')
 })
 
 test('Enter in an indented list with a stale generation changes nothing', async () => {
