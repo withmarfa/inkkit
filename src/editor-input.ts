@@ -175,8 +175,8 @@ export const lazyTagEnter = $prose(() =>
   }),
 )
 
-// In an empty callout block that is not the last, prosemirror-commands 1.7.2 `liftEmptyBlock` splits the callout and repeats its header; add a paragraph instead and leave only from the last block.
-export const calloutEnter = $prose(() =>
+// In an empty block that is not the last of a callout or a footnote, prosemirror-commands 1.7.3 `liftEmptyBlock` splits the container and repeats its header or label; add a paragraph instead and leave only from the last block.
+export const labelledEnter = $prose(() =>
   keymap({
     Enter: (state, dispatch) => {
       const { $from, empty } = state.selection
@@ -188,10 +188,11 @@ export const calloutEnter = $prose(() =>
         $from.parent.content.size > 0
       )
         return false
-      const callout = $from.node($from.depth - 1)
+      const container = $from.node($from.depth - 1)
       if (
-        callout.type.name !== 'inkkit_callout' ||
-        $from.index($from.depth - 1) === callout.childCount - 1
+        (container.type.name !== 'inkkit_callout' &&
+          !isDefinition(container)) ||
+        $from.index($from.depth - 1) === container.childCount - 1
       )
         return false
       return splitBlock(state, dispatch)
