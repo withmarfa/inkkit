@@ -18,6 +18,17 @@ export function withLinkForms<T>(run: () => T): T {
   }
 }
 
+export let strictLists = false
+
+export function withStrictLists<T>(run: () => T): T {
+  strictLists = true
+  try {
+    return run()
+  } finally {
+    strictLists = false
+  }
+}
+
 // Line endings are the document's: CRLF source and LF canonical form are the same text.
 export function signature(node: SourceNode): string {
   return JSON.stringify(ordered(node), function (key, value) {
@@ -31,6 +42,15 @@ export function signature(node: SourceNode): string {
     // Every spelling of a line break reads back as the same break.
     if (key === 'value' && holder.type === 'html' && lineBreakHTML(value))
       return '<br />'
+    // A bare marker and `- <br />` both open as an item holding an empty paragraph.
+    if (
+      !strictLists &&
+      key === 'children' &&
+      holder.type === 'listItem' &&
+      (value as SourceNode[]).length === 1 &&
+      spacer((value as SourceNode[])[0])
+    )
+      return []
     // A row read as ending in empty cells is the row written without them.
     if (key === 'children' && holder.type === 'tableRow') {
       let end = (value as SourceNode[]).length

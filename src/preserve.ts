@@ -12,7 +12,7 @@ import {
   isPreservationRefusal,
 } from './preserve-error'
 import { preservationWork, parseDoc, write, crossCheck } from './preserve-parse'
-import { semanticSignature } from './preserve-shape'
+import { semanticSignature, withStrictLists } from './preserve-shape'
 import { LoadedSource } from './preserve-source'
 import { DefinitionContext } from './preserve-context'
 import { LocalEdits } from './preserve-local'
@@ -256,10 +256,12 @@ export class Preservation {
       }
       // An address typed into or out of angle brackets reads as the same link, so the first attempt keeps its source and is refused on reading back; the second writes changed links as the edit left them.
       // Writing a kept bare address with the edit, because text glued to it would join it, comes last, so it never changes a save the first two attempts make.
-      const output =
+      const saved = () =>
         attempt() ??
         this.reconstruction.withLinkEdits(attempt) ??
         withGluedAddresses(attempt)
+      // A kept bare marker that the edit leaves straight after a paragraph would join it, as a setext underline or as text.
+      const output = saved() ?? withStrictLists(saved)
       if (output !== undefined) return output
       throw new PreservationRefusal(
         'reopen-mismatch',

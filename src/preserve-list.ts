@@ -92,10 +92,10 @@ export function renumberItem(
   if (!own || !number || own === number) return text
   const start = original.position!.start.offset!
   const content = contentStart(original, source)
+  if (content == null) return number + text.slice(own.length)
   const lines = text.split(/(?<=\n)/)
   const prefix = source.slice(source.lastIndexOf('\n', start - 1) + 1, start)
   const first = lines[0]!
-  if (content == null) return text
   const marker = first.slice(0, content - start)
   if (marker.includes('\n')) return text
   const gutter = (marker: string) =>
