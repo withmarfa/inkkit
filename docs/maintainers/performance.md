@@ -13,7 +13,7 @@ A Vitest test (jsdom, cross-check off) loaded a note of filler paragraphs with o
 | A paragraph, after a footnote edit, 50,041 characters | 121.2 ms, 250,451 | 1.2 ms, 807 |
 | A paragraph, no footnote edit, 50,047 characters      |        0.8 ms, 58 |  0.7 ms, 58 |
 
-Before, a changed footnote counted as a changed definition, so the whole note was written and read five times for each letter, and for each later letter anywhere in the note. After, a footnote that keeps its label is read with the blocks beside it, as a quote is. An edit still reads the whole note when it adds or removes a footnote, or when it changes a footnote's body while a changed list gains or loses blocks. Browser engines and `WKWebView` were not measured.
+Before, a changed footnote counted as a changed definition, so the whole note was written and read five times for each letter, and for each later letter anywhere in the note. After, a footnote that keeps its label is read with the blocks beside it, as a quote is. An edit still reads the whole note when it adds or removes a footnote, or when it changes a footnote's body while a changed list gains or loses blocks, such as a new item in the footnote's own list. Changes count from the loaded note, so every later letter in the note then reads the whole note too, until the host loads it again. Browser engines and `WKWebView` were not measured.
 
 ## Typing with find open, 11 December 2026
 
