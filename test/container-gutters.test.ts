@@ -216,6 +216,15 @@ test('a new item with two lines keeps the indentation of both', async () => {
   ).toBe('  * a\n  * p\n    q\n  * b\n')
 })
 
+test('joining a nested item with the one after it in a quoted list is saved', async () => {
+  expect(
+    await edit('> - a\n>   - b\n> - c\n>\n> > d\n', (session) => {
+      session.caret('b')
+      session.key('Delete')
+    }),
+  ).toContain('>   - bc\n')
+})
+
 test('Enter in an indented list with a stale generation changes nothing', async () => {
   const source = '  * a\n  * b\n'
   expect(

@@ -19,6 +19,7 @@ export function withLinkForms<T>(run: () => T): T {
 }
 
 export let strictLists = false
+export const lenient = { used: false }
 
 export function withStrictLists<T>(run: () => T): T {
   strictLists = true
@@ -49,8 +50,10 @@ export function signature(node: SourceNode): string {
       holder.type === 'listItem' &&
       (value as SourceNode[]).length === 1 &&
       spacer((value as SourceNode[])[0])
-    )
+    ) {
+      lenient.used = true
       return []
+    }
     // A row read as ending in empty cells is the row written without them.
     if (key === 'children' && holder.type === 'tableRow') {
       let end = (value as SourceNode[]).length

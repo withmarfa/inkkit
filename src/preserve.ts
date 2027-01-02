@@ -12,7 +12,7 @@ import {
   isPreservationRefusal,
 } from './preserve-error'
 import { preservationWork, parseDoc, write, crossCheck } from './preserve-parse'
-import { semanticSignature, withStrictLists } from './preserve-shape'
+import { semanticSignature, withStrictLists, lenient } from './preserve-shape'
 import { LoadedSource } from './preserve-source'
 import { DefinitionContext } from './preserve-context'
 import { LocalEdits } from './preserve-local'
@@ -260,8 +260,10 @@ export class Preservation {
         attempt() ??
         this.reconstruction.withLinkEdits(attempt) ??
         withGluedAddresses(attempt)
-      // A kept bare marker that the edit leaves straight after a paragraph would join it, as a setext underline or as text.
-      const output = saved() ?? withStrictLists(saved)
+      // A kept bare marker that the edit leaves straight after a paragraph would join it, as a setext underline or as text, and a list's kept spread can read back as the other. Only a save that kept either can come out differently the second time.
+      lenient.used = false
+      const output =
+        saved() ?? (lenient.used ? withStrictLists(saved) : undefined)
       if (output !== undefined) return output
       throw new PreservationRefusal(
         'reopen-mismatch',

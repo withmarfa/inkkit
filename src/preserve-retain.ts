@@ -14,6 +14,7 @@ import {
   literals,
   literalForms,
   strictLists,
+  lenient,
 } from './preserve-shape'
 import {
   delimiterRowEnd,
@@ -86,8 +87,10 @@ export function retainSource(
     after.type === 'list' &&
     before.spread !== after.spread &&
     spaced(before, source) === spaced(after, canonical)
-  )
+  ) {
+    lenient.used = true
     after = { ...after, spread: before.spread }
+  }
   if (literals.has(after))
     return withEnding(
       retainLiteral(
